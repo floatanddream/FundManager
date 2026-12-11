@@ -8,5 +8,5 @@ test('default root route', async () => {
     const res = await app.inject({
         url: '/'
     })
-    assert.deepStrictEqual(res.json(), { code: '0', data: { root: true }, msg: '成功' })
+    assert.deepStrictEqual(res.json(), { code: '0', data: { root: true }, msg: 'FundManager 后端服务正在运行' })
 })

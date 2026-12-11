@@ -1,4 +1,4 @@
-export function success<T>(data: T, msg = '成功') {
+export function success<T>(data: T, msg: string) {
     return { code: '0', data, msg }
 }
 

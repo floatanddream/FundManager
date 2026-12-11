@@ -1,7 +1,7 @@
 import { success, failure } from '../response.js'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { calculatePosition } from '../ledger/calculations.js'
-import { authenticateLedger, toTradeResponse, withDisplayFundName } from '../ledger/http.js'
+import { authenticateLedger, ledgerNotConfigured, toTradeResponse, withDisplayFundName } from '../ledger/http.js'
 import type { Position, Quote, Trade } from '../ledger/types.js'
 
 interface AssetsSummary {
@@ -22,25 +22,7 @@ interface FundParams {
 
 /** 注册当前账本的持仓与资产详情 API。 */
 const assets: FastifyPluginAsync = async (fastify) => {
-    fastify.get('/api/assets', { preHandler: authenticateLedger }, async (request, reply) => {
-        const store = fastify.ledgerStore
-        const userId = request.ledgerUserId
-
-        if (!store || !userId) {
-            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
-        }
-
-        const { trades, quotes } = store.getLedgerData(userId)
-        const allPositions = calculatePositions(trades, quotes)
-        const positions = allPositions.filter((position) => position.shares > 0)
-
-        const summary = summarizeAssets(positions, allPositions)
-        if (!positions.length) {
-            return success(summary)
-        }
-        const { names } = await fastify.getFundCatalog()
-        return success({ ...summary, positions: positions.map((position) => withDisplayFundName(position, names)) })
-    })
+    fastify.get('/api/assets', { preHandler: authenticateLedger }, getAssets)
 
     fastify.get<{ Params: FundParams }>('/api/assets/:fundCode', {
         preHandler: authenticateLedger,
@@ -53,32 +35,56 @@ const assets: FastifyPluginAsync = async (fastify) => {
                 }
             }
         }
-    }, async (request, reply) => {
-        const store = fastify.ledgerStore
-        const userId = request.ledgerUserId
+    }, getFundPosition)
+}
 
-        if (!store || !userId) {
-            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
-        }
+async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, reply: FastifyReply) {
+    const store = request.server.ledgerStore
+    const userId = request.ledgerUserId
 
-        const { trades, quotes } = store.getFundData(userId, request.params.fundCode)
+    if (!store || !userId) {
+        return reply.code(503).send(ledgerNotConfigured())
+    }
 
-        if (trades.length === 0) {
-            return reply.code(404).send(failure('FUND_NOT_FOUND', '账本中没有该基金的交易记录'))
-        }
+    const { fundCode } = request.params
+    const { trades, quotes } = store.getFundData(userId, fundCode)
 
-        const position = calculatePosition(trades, quotes.get(request.params.fundCode) ?? null)
-        const responseTrades = [...trades]
-            .sort((left, right) => right.date.localeCompare(left.date)
-                || right.createdAt.localeCompare(left.createdAt))
-            .map(toTradeResponse)
+    if (trades.length === 0) {
+        return reply.code(404).send(failure('FUND_NOT_FOUND', `账本中没有基金 ${fundCode} 的交易记录`))
+    }
 
-        const { names } = await fastify.getFundCatalog()
-        return success({
-            position: withDisplayFundName(position, names),
-            trades: responseTrades.map((trade) => withDisplayFundName(trade, names))
-        })
-    })
+    const position = calculatePosition(trades, quotes.get(fundCode) ?? null)
+    const responseTrades = [...trades]
+        .sort((left, right) => right.date.localeCompare(left.date)
+            || right.createdAt.localeCompare(left.createdAt))
+        .map(toTradeResponse)
+
+    const { names } = await request.server.getFundCatalog()
+    return success({
+        position: withDisplayFundName(position, names),
+        trades: responseTrades.map((trade) => withDisplayFundName(trade, names))
+    }, `已查询基金 ${fundCode} 的资产详情`)
+}
+
+async function getAssets(request: FastifyRequest, reply: FastifyReply) {
+    const store = request.server.ledgerStore
+    const userId = request.ledgerUserId
+
+    if (!store || !userId) {
+        return reply.code(503).send(ledgerNotConfigured())
+    }
+
+    const { trades, quotes } = store.getLedgerData(userId)
+    const allPositions = calculatePositions(trades, quotes)
+    const positions = allPositions.filter((position) => position.shares > 0)
+
+    const summary = summarizeAssets(positions, allPositions)
+    if (!positions.length) {
+        return success(summary, '已查询账本资产汇总，当前暂无持有基金')
+    }
+    const { names } = await request.server.getFundCatalog()
+    const data = { ...summary, positions: positions.map((position) => withDisplayFundName(position, names)) }
+    return success(data, `已查询账本资产汇总，共 ${positions.length} 只持有基金`)
 }
 
 // 按基金代码分组交易并计算各基金持仓。

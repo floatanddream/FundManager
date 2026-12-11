@@ -38,7 +38,14 @@ test('同步确认净值后重新估值，重复同步同一净值不重复写�
 
     const unauthorized = await app.inject({ method: 'POST', url: syncUrl })
     assert.equal(unauthorized.statusCode, 401, unauthorized.payload)
+    assert.equal(unauthorized.json().msg, '缺少账本访问令牌，请先连接账本')
     assert.equal(collector.mock.calls.some(([url]) => String(url) === collectorUrl), false)
+
+    const formRequest = await app.inject({
+        method: 'POST', url: syncUrl, headers: { ...headers, 'content-type': 'application/x-www-form-urlencoded' }
+    })
+    assert.equal(formRequest.statusCode, 415, formRequest.payload)
+    assert.equal(formRequest.json().msg, '请求内容类型不受支持，请使用 application/json')
 
     const first = await app.inject({
         method: 'POST', url: syncUrl, headers: { ...headers, 'content-type': 'application/json' }, payload: '{}'

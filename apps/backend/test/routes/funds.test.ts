@@ -17,6 +17,7 @@ test('精确匹配目录代码，复用账本名称并处理目录无结果', as
     const match = await app.inject({ url: '/api/funds/001557/name', headers })
     assert.equal(match.statusCode, 200)
     assert.equal(match.json().data.fundName, '天弘中证500指数增强C')
+    assert.equal(match.json().msg, '已从基金目录查询到基金 001557 的名称')
 
     const missing = await app.inject({ url: '/api/funds/001558/name', headers })
     assert.equal(missing.statusCode, 404)
@@ -60,6 +61,7 @@ test('目录请求失败时返回可手填的错误提示', async () => {
     assert.equal(saved.statusCode, 201, saved.payload)
     const fromLedger = await app.inject({ url: '/api/funds/001557/name', headers })
     assert.equal(fromLedger.json().data.fundName, '账本名称')
+    assert.equal(fromLedger.json().msg, '已从账本交易记录查询到基金 001557 的名称')
     const assets = await app.inject({ url: '/api/assets', headers })
     assert.equal(assets.json().data.positions[0].fundName, '账本名称')
     assert.equal(assets.json().data.positions[0].displayFundName, undefined)

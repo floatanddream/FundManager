@@ -1,7 +1,8 @@
 import { success, failure, responseSchema } from '../response.js'
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import {
     authenticateLedger,
+    ledgerNotConfigured,
     toTradeResponse,
     withDisplayFundName
 } from '../ledger/http.js'
@@ -43,25 +44,7 @@ const trades: FastifyPluginAsync = async (fastify) => {
                 }
             }
         }
-    }, async (request, reply) => {
-        const store = fastify.ledgerStore
-        const userId = request.ledgerUserId
-
-        if (!store || !userId) {
-            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
-        }
-
-        const userTrades = store.listTrades(userId)
-        const filteredTrades = request.query.fundCode
-            ? userTrades.filter((trade) => trade.fundCode === request.query.fundCode)
-            : userTrades
-
-        if (!filteredTrades.length) {
-            return success([])
-        }
-        const { names } = await fastify.getFundCatalog()
-        return success(filteredTrades.map((trade) => withDisplayFundName(toTradeResponse(trade), names)))
-    })
+    }, listTrades)
 
     fastify.post<{ Body: NewTrade }>('/api/trades', {
         preHandler: authenticateLedger,
@@ -82,42 +65,62 @@ const trades: FastifyPluginAsync = async (fastify) => {
                 503: messageResponseSchema
             }
         }
-    }, async (request, reply) => {
-        const validationError = validateTradePrecision(request.body)
+    }, createTrade)
+}
 
-        if (validationError) {
-            return reply.code(400).send(failure('INVALID_REQUEST', validationError))
+async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, reply: FastifyReply) {
+    const store = request.server.ledgerStore
+    const userId = request.ledgerUserId
+
+    if (!store || !userId) {
+        return reply.code(503).send(ledgerNotConfigured())
+    }
+
+    const userTrades = store.listTrades(userId)
+    const { fundCode } = request.query
+    const filteredTrades = fundCode
+        ? userTrades.filter((trade) => trade.fundCode === fundCode)
+        : userTrades
+
+    if (!filteredTrades.length) {
+        const msg = fundCode ? `账本暂无基金 ${fundCode} 的交易记录` : '账本暂无交易记录'
+        return success([], msg)
+    }
+    const { names } = await request.server.getFundCatalog()
+    const subject = fundCode ? `基金 ${fundCode} 的交易记录` : '账本交易记录'
+    const data = filteredTrades.map((trade) => withDisplayFundName(toTradeResponse(trade), names))
+    return success(data, `已查询${subject}，共 ${filteredTrades.length} 笔`)
+}
+
+async function createTrade(request: FastifyRequest<{ Body: NewTrade }>, reply: FastifyReply) {
+    const validationError = validateTradePrecision(request.body)
+    if (validationError) {
+        return reply.code(400).send(failure('INVALID_REQUEST', validationError))
+    }
+
+    const store = request.server.ledgerStore
+    const userId = request.ledgerUserId
+    if (!store || !userId) {
+        return reply.code(503).send(ledgerNotConfigured())
+    }
+
+    try {
+        const idempotencyHeader = request.headers['idempotency-key']
+        const idempotencyKey = typeof idempotencyHeader === 'string' ? idempotencyHeader : undefined
+        const { trade, duplicate } = store.createTrade(userId, request.body, idempotencyKey)
+        const statusCode = duplicate ? 200 : 201
+        const subject = `基金 ${trade.fundCode} 的${trade.type === 'buy' ? '申购' : '赎回'}交易`
+        const msg = duplicate ? `${subject}已入账，已返回原记录` : `已记录${subject}`
+        return reply.code(statusCode).send(success(toTradeResponse(trade), msg))
+    } catch (error) {
+        if (error instanceof InsufficientSharesError) {
+            return reply.code(409).send(failure('INSUFFICIENT_SHARES', error.message))
         }
-
-        const store = fastify.ledgerStore
-        const userId = request.ledgerUserId
-
-        if (!store || !userId) {
-            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
+        if (error instanceof IdempotencyConflictError) {
+            return reply.code(409).send(failure('IDEMPOTENCY_CONFLICT', error.message))
         }
-
-        try {
-            const idempotencyHeader = request.headers['idempotency-key']
-            const idempotencyKey = typeof idempotencyHeader === 'string' ? idempotencyHeader : undefined
-            const result = store.createTrade(
-                userId,
-                request.body,
-                idempotencyKey
-            )
-            const statusCode = result.duplicate ? 200 : 201
-            return reply.code(statusCode).send(success(toTradeResponse(result.trade)))
-        } catch (error) {
-            if (error instanceof InsufficientSharesError) {
-                return reply.code(409).send(failure('INSUFFICIENT_SHARES', error.message))
-            }
-
-            if (error instanceof IdempotencyConflictError) {
-                return reply.code(409).send(failure('IDEMPOTENCY_CONFLICT', error.message))
-            }
-
-            throw error
-        }
-    })
+        throw error
+    }
 }
 
 const tradeResponseSchema = {

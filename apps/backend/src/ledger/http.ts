@@ -33,7 +33,7 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
     const userId = process.env.FUND_LEDGER_USER_ID
 
     if (!token || !userId) {
-        await reply.code(503).send(failure('AUTH_NOT_CONFIGURED', '账本认证尚未配置'))
+        await reply.code(503).send(failure('AUTH_NOT_CONFIGURED', '后端尚未配置账本用户或访问令牌'))
         return
     }
 
@@ -41,16 +41,21 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
     const bearerToken = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
 
     if (!sameToken(token, bearerToken)) {
-        await reply.code(401).send(failure('INVALID_TOKEN', '未通过账本认证'))
+        const msg = authorization ? '账本访问令牌无效，请重新连接账本' : '缺少账本访问令牌，请先连接账本'
+        await reply.code(401).send(failure('INVALID_TOKEN', msg))
         return
     }
 
     if (!request.server.ledgerStore) {
-        await reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
+        await reply.code(503).send(ledgerNotConfigured())
         return
     }
 
     request.ledgerUserId = userId
+}
+
+export function ledgerNotConfigured() {
+    return failure('LEDGER_NOT_CONFIGURED', '后端尚未配置账本数据库，请设置数据库路径')
 }
 
 /** 将内部交易记录转换为 API 返回字段。 */

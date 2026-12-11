@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { fetchConfirmedNav, type CollectedFundNav } from '../funds/nav-collector.js'
-import { authenticateLedger } from '../ledger/http.js'
+import { authenticateLedger, ledgerNotConfigured } from '../ledger/http.js'
 import { failure, responseSchema, success } from '../response.js'
 
 interface FundNavParams {
@@ -52,7 +52,7 @@ async function syncFundNav(request: FastifyRequest<{ Params: FundNavParams }>, r
     const store = request.server.ledgerStore
     const collectorUrl = process.env.FUND_NAV_COLLECTOR_URL?.trim()
     if (!store) {
-        return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
+        return reply.code(503).send(ledgerNotConfigured())
     }
     if (!collectorUrl) {
         return reply.code(503).send(failure('FUND_NAV_COLLECTOR_NOT_CONFIGURED', '后端尚未配置基金采集服务地址'))
