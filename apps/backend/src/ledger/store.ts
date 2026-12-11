@@ -1,21 +1,5 @@
+import type { CreateTradeRequest } from '@fundmanager/contracts'
 import type { Quote, Trade } from './types.js'
-
-/** 新增交易所需字段。 */
-export interface NewTrade {
-    fundCode: string;    //基金代码(必填)
-
-    fundName: string;    //基金名称(必填)
-
-    type: 'buy' | 'sell';    //交易类型(必填)
-
-    date: string;    //交易日期(必填)
-
-    shares: number;    //交易份额(必填)
-
-    nav: number;    //成交净值(必填)
-
-    fee: number;    //手续费(必填)
-}
 
 /** 交易创建结果。 */
 export interface TradeCreationResult {
@@ -37,7 +21,7 @@ export interface LedgerStore {
     listTrades(userId: string): Trade[]
 
     /** 在事务中创建交易并校验可用份额。 */
-    createTrade(userId: string, input: NewTrade, idempotencyKey?: string): TradeCreationResult
+    createTrade(userId: string, input: CreateTradeRequest, idempotencyKey?: string): TradeCreationResult
 
     /** 查询用户账本和相关确认净值。 */
     getLedgerData(userId: string): LedgerData

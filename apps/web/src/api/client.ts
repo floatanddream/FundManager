@@ -1,3 +1,5 @@
+import type { ApiErrorResponse, ApiResponse } from '@fundmanager/contracts'
+
 export type ApiFailure = Error & { status?: number }
 
 /**
@@ -33,7 +35,7 @@ export async function requestJson<T>(
             if (!response.ok) {
                 let message = `请求失败（${response.status}）`
                 try {
-                    const payload = await response.json() as { msg?: string }
+                    const payload = await response.json() as Partial<Pick<ApiErrorResponse, 'msg'>>
                     message = payload.msg ?? message
                 } catch {
                     // 非 JSON 响应保留状态码提示。
@@ -48,7 +50,7 @@ export async function requestJson<T>(
                 throw error
             }
 
-            const payload = await response.json() as { code: string; data: T; msg: string }
+            const payload = await response.json() as ApiResponse<T>
             if (payload.code !== '0' || !('data' in payload)) {
                 const error = new Error(payload.msg || '接口响应格式异常') as ApiFailure
                 error.status = response.status

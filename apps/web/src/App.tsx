@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { AssetSummary } from '@/api/ledger'
+import type { AssetSummaryResponse } from '@fundmanager/contracts'
 import { AppLayout } from '@/app/AppLayout'
 import { navigate, useRoute } from '@/app/routes'
 import type { RecordTrade } from '@/components/TradeForm'
@@ -11,7 +11,7 @@ import { prepareLedger, useLedger } from '@/queries/ledger'
 import { useSession, type LedgerSession } from '@/stores/session'
 import './App.css'
 
-const emptyAssets: AssetSummary = {
+const emptyAssets: AssetSummaryResponse = {
     positions: [],
     totalValue: 0,
     totalCost: 0,

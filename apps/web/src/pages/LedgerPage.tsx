@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BadgeCheck, Search } from 'lucide-react'
-import type { Trade } from '@/api/ledger'
+import type { TradeListItem } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
 import { EmptyState } from '@/components/EmptyState'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,7 +10,7 @@ import { displayedFundName, formatDate, formatMoney, formatQuantity, unitPrice }
 
 /** 切离账本页时隐藏录入表单，保持它挂载以保留未提交的草稿。 */
 export function LedgerPage({ trades, loading, hidden, submitting, onRecordTrade }: {
-    trades: Trade[]
+    trades: TradeListItem[]
 
     loading: boolean
 
@@ -42,7 +42,7 @@ export function LedgerPage({ trades, loading, hidden, submitting, onRecordTrade 
     )
 }
 
-function LedgerRecords({ trades, loading }: { trades: Trade[]; loading: boolean }) {
+function LedgerRecords({ trades, loading }: { trades: TradeListItem[]; loading: boolean }) {
     const [search, setSearch] = useState('')
     const filteredTrades = trades.filter((trade) => {
         const query = search.trim().toLocaleLowerCase()

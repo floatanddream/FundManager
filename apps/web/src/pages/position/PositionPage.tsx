@@ -1,5 +1,5 @@
 import { BadgeCheck, BookOpenText, Clock3 } from 'lucide-react'
-import type { Position, PositionDetail } from '@/api/ledger'
+import type { PositionDetailResponse, PositionResponse } from '@fundmanager/contracts'
 import type { RecordTrade } from '@/components/TradeForm'
 import { PositionTradeDialog } from './PositionTradeDialog'
 import { Button } from '@/components/ui/button'
@@ -17,8 +17,8 @@ export function PositionPage({
     onRecordTrade,
     submitting,
 }: {
-    detail: PositionDetail | null
-    position: Position | undefined
+    detail: PositionDetailResponse | null
+    position: PositionResponse | undefined
     loading: boolean
     onOpenLedger: () => void
     onRecordTrade: RecordTrade

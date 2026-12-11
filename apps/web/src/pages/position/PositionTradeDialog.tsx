@@ -1,14 +1,13 @@
 import { useState } from 'react'
-import type { Position } from '@/api/ledger'
+import type { PositionResponse, TradeType } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { displayedFundName } from '@/lib/format'
-import type { TradeType } from '@/lib/trade-form'
 
 /** 根据入口确定交易类型，保存成功后关闭弹窗。 */
 export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
-    position: Position
+    position: PositionResponse
 
     submitting: boolean
 

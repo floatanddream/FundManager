@@ -1,31 +1,9 @@
+import type { TradeResponse } from '@fundmanager/contracts'
 import { failure } from '../response.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Trade } from './types.js'
 import { cashAmountInCents } from './calculations.js'
-
-/** 返回给 Web 客户端的交易字段。 */
-export interface TradeResponse {
-    id: string;    //交易编号(必填)
-
-    fundCode: string;    //基金代码(必填)
-
-    fundName: string;    //基金名称(必填)
-
-    type: 'buy' | 'sell';    //交易类型(必填)
-
-    date: string;    //交易日期(必填)
-
-    shares: number;    //交易份额(必填)
-
-    nav: number;    //成交净值(必填)
-
-    fee: number;    //手续费(必填)
-
-    cashAmount: number    // 含手续费的实付或实收金额（必填）
-
-    createdAt: string;    //记录创建时间(必填)
-}
 
 /** 校验请求身份并绑定当前账本用户。 */
 export async function authenticateLedger(request: FastifyRequest, reply: FastifyReply): Promise<void> {

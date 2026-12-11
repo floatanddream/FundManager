@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, BadgeCheck, Clock3, Coins, Search, Wallet } from 'lucide-react'
-import type { AssetSummary, Trade } from '@/api/ledger'
+import type { AssetSummaryResponse, TradeListItem } from '@fundmanager/contracts'
 import { navigate as changeRoute } from '@/app/routes'
 import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -36,9 +36,9 @@ function MetricCard({
 
 /** 展示账本汇总和最近交易，持仓搜索仅筛选明细列表。 */
 export function AssetsPage({ assets, trades, loading }: {
-    assets: AssetSummary
+    assets: AssetSummaryResponse
 
-    trades: Trade[]
+    trades: TradeListItem[]
 
     loading: boolean
 }) {

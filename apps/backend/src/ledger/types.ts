@@ -1,6 +1,4 @@
-export type TradeType = 'buy' | 'sell'
-
-export type NavSource = 'confirmed' | 'trade'
+import type { NavSource, TradeType } from '@fundmanager/contracts'
 
 /** 账本中的基金交易记录。 */
 export interface Trade {

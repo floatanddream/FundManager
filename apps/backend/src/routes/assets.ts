@@ -1,20 +1,9 @@
+import type { AssetSummaryResponse, PositionDetailResponse } from '@fundmanager/contracts'
 import { success, failure } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { calculatePosition } from '../ledger/calculations.js'
 import { authenticateLedger, ledgerNotConfigured, toTradeResponse, withDisplayFundName } from '../ledger/http.js'
 import type { Position, Quote, Trade } from '../ledger/types.js'
-
-interface AssetsSummary {
-    positions: Position[];    //当前持仓列表(必填)
-
-    totalValue: number;    //持仓总市值(必填)
-
-    totalCost: number;    //当前持有成本(必填)
-
-    holdingProfit: number;    //持有盈亏(必填)
-
-    realizedProfit: number;    //累计已实现盈亏(必填)
-}
 
 interface FundParams {
     fundCode: string;    //基金代码(必填)
@@ -68,7 +57,7 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
         .map(toTradeResponse)
 
     const { names } = await request.server.getFundCatalog()
-    return success({
+    return success<PositionDetailResponse>({
         position: withDisplayFundName(position, names),
         trades: responseTrades.map((trade) => withDisplayFundName(trade, names))
     }, `已查询基金 ${fundCode} 的资产详情`)
@@ -99,7 +88,7 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
         return success(summary, '已查询账本资产汇总，当前暂无持有基金')
     }
     const { names } = await request.server.getFundCatalog()
-    const data = { ...summary, positions: positions.map((position) => withDisplayFundName(position, names)) }
+    const data: AssetSummaryResponse = { ...summary, positions: positions.map((position) => withDisplayFundName(position, names)) }
     return success(data, `已查询账本资产汇总，共 ${positions.length} 只持有基金`)
 }
 
@@ -119,7 +108,7 @@ function calculatePositions(trades: Trade[], quotes: Map<string, Quote>): Positi
 }
 
 // 汇总持仓市值、成本和已实现盈亏。
-function summarizeAssets(positions: Position[], allPositions: Position[]): AssetsSummary {
+function summarizeAssets(positions: Position[], allPositions: Position[]): AssetSummaryResponse {
     const totalValue = sumMoney(positions.map((position) => position.value))
     const totalCost = sumMoney(positions.map((position) => position.cost))
 

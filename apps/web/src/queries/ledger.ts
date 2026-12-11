@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createTrade, getAssets, getPosition, getTrades } from '@/api/ledger'
-import type { TradeInput } from '@/lib/trade-form'
+import type { CreateTradeRequest } from '@fundmanager/contracts'
 import type { LedgerSession } from '@/stores/session'
 
 function assetsQuery({ id, token }: LedgerSession) {
@@ -48,7 +48,7 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
     }
 
     const tradeMutation = useMutation({
-        mutationFn: ({ trade, idempotencyKey }: { trade: TradeInput; idempotencyKey: string }) => (
+        mutationFn: ({ trade, idempotencyKey }: { trade: CreateTradeRequest; idempotencyKey: string }) => (
             createTrade(session.token, trade, idempotencyKey)
         ),
         onSuccess: refresh,

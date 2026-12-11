@@ -1,3 +1,4 @@
+import type { CreateTradeRequest } from '@fundmanager/contracts'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { calculatePosition } from './calculations.js'
@@ -6,7 +7,6 @@ import {
     IdempotencyConflictError,
     InsufficientSharesError,
     type LedgerStore,
-    type NewTrade,
     type TradeCreationResult
 } from './store.js'
 
@@ -83,7 +83,7 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
 function insertTrade(
     database: DatabaseSync,
     userId: string,
-    input: NewTrade,
+    input: CreateTradeRequest,
     idempotencyKey?: string
 ): TradeCreationResult {
     database.exec('BEGIN IMMEDIATE')
@@ -226,7 +226,7 @@ function toTrade(row: TradeRow): Trade {
 }
 
 // 比较幂等重放的交易字段是否一致。
-function sameTradeInput(trade: Trade, input: NewTrade): boolean {
+function sameTradeInput(trade: Trade, input: CreateTradeRequest): boolean {
     return trade.fundCode === input.fundCode
         && trade.fundName === input.fundName
         && trade.type === input.type

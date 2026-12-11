@@ -1,14 +1,4 @@
-export type TradeType = 'buy' | 'sell'
-
-export type TradeInput = {
-    fundCode: string
-    fundName: string
-    type: TradeType
-    date: string
-    shares: number
-    nav: number
-    fee: number
-}
+import type { CreateTradeRequest, TradeType } from '@fundmanager/contracts'
 
 export type TradeDraft = {
     fundCode: string
@@ -20,7 +10,7 @@ export type TradeDraft = {
 }
 
 export type TradeValidationResult = {
-    trade: TradeInput | null
+    trade: CreateTradeRequest | null
     error: string
 }
 

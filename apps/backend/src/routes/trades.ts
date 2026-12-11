@@ -1,3 +1,4 @@
+import type { CreateTradeRequest, TradeListItem } from '@fundmanager/contracts'
 import { success, failure, responseSchema } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import {
@@ -8,8 +9,7 @@ import {
 } from '../ledger/http.js'
 import {
     IdempotencyConflictError,
-    InsufficientSharesError,
-    type NewTrade
+    InsufficientSharesError
 } from '../ledger/store.js'
 
 interface TradeQuery {
@@ -46,7 +46,7 @@ const trades: FastifyPluginAsync = async (fastify) => {
         }
     }, listTrades)
 
-    fastify.post<{ Body: NewTrade }>('/api/trades', {
+    fastify.post<{ Body: CreateTradeRequest }>('/api/trades', {
         preHandler: authenticateLedger,
         schema: {
             body: tradeBodySchema,
@@ -92,11 +92,11 @@ async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, 
 
     if (!filteredTrades.length) {
         const msg = fundCode ? `账本暂无基金 ${fundCode} 的交易记录` : '账本暂无交易记录'
-        return success([], msg)
+        return success<TradeListItem[]>([], msg)
     }
     const { names } = await request.server.getFundCatalog()
     const subject = fundCode ? `基金 ${fundCode} 的交易记录` : '账本交易记录'
-    const data = filteredTrades.map((trade) => withDisplayFundName(toTradeResponse(trade), names))
+    const data: TradeListItem[] = filteredTrades.map((trade) => withDisplayFundName(toTradeResponse(trade), names))
     return success(data, `已查询${subject}，共 ${filteredTrades.length} 笔`)
 }
 
@@ -108,7 +108,7 @@ async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, 
  * @param reply 用于设置当前 HTTP 响应的状态码
  * @returns 新增时返回 201，幂等重试返回 200，份额不足或幂等键冲突时返回 409
  */
-async function createTrade(request: FastifyRequest<{ Body: NewTrade }>, reply: FastifyReply) {
+async function createTrade(request: FastifyRequest<{ Body: CreateTradeRequest }>, reply: FastifyReply) {
     const validationError = validateTradePrecision(request.body)
     if (validationError) {
         return reply.code(400).send(failure('INVALID_REQUEST', validationError))
@@ -159,7 +159,7 @@ const tradeResponseSchema = {
 const messageResponseSchema = responseSchema({ type: 'null' })
 
 // 校验交易小数精度和日期格式。
-function validateTradePrecision(trade: NewTrade): string | null {
+function validateTradePrecision(trade: CreateTradeRequest): string | null {
     if (!hasAtMostDecimals(trade.shares, 6)) {
         return '份额最多支持 6 位小数'
     }

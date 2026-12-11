@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react'
-import type { Position } from '@/api/ledger'
+import type { PositionResponse } from '@fundmanager/contracts'
 import { navigate, type Route } from '@/app/routes'
 import { Button } from '@/components/ui/button'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -15,7 +15,7 @@ const navigation = [
 export function AppLayout({ route, currentPosition, refreshing, submitting, error, refreshData, onDisconnect, children }: {
     route: Route
 
-    currentPosition: Position | undefined
+    currentPosition: PositionResponse | undefined
 
     refreshing: boolean
 

@@ -1,3 +1,4 @@
+import type { CreateTradeRequest, TradeType } from '@fundmanager/contracts'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { CircleAlert } from 'lucide-react'
@@ -7,13 +8,13 @@ import { Input } from '@/components/ui/input'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { localDate } from '@/lib/format'
-import { validateTradeDraft, type TradeDraft, type TradeInput, type TradeType } from '@/lib/trade-form'
+import { validateTradeDraft, type TradeDraft } from '@/lib/trade-form'
 import { fundNameQuery } from '@/queries/funds'
 import { useSession } from '@/stores/session'
 
 type TradeFields = Omit<TradeDraft, 'fundCode' | 'fundName'>
 
-export type RecordTrade = (trade: TradeInput, idempotencyKey: string) => Promise<void>
+export type RecordTrade = (trade: CreateTradeRequest, idempotencyKey: string) => Promise<void>
 
 /** 兼容账本自由录入和资产详情固定基金两种模式，同一笔交易重试时保留请求编号。 */
 export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade, onSaved }: {
@@ -40,7 +41,7 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
         fee: '0',
     }))
     const [submitError, setSubmitError] = useState('')
-    const [lastFailedTrade, setLastFailedTrade] = useState<TradeInput | null>(null)
+    const [lastFailedTrade, setLastFailedTrade] = useState<CreateTradeRequest | null>(null)
     const [fundLookupMessage, setFundLookupMessage] = useState('')
     const requestKey = useRef('')
     const submittingRef = useRef(false)
@@ -94,7 +95,7 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
         controller.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
     }
 
-    async function submitTrade(event?: FormEvent<HTMLFormElement>, retryTrade?: TradeInput) {
+    async function submitTrade(event?: FormEvent<HTMLFormElement>, retryTrade?: CreateTradeRequest) {
         event?.preventDefault()
         if (submitting || submittingRef.current) {
             return

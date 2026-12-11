@@ -28,6 +28,7 @@
     "fastify-plugin": "^6.0.1"
   },
   "devDependencies": {
+    "@fundmanager/contracts": "workspace:*",
     "@types/node": "^26.6.11",
     "concurrently": "^10.1.0",
     "fastify-tsconfig": "^3.0.0",

@@ -6,6 +6,7 @@
 | --- | --- |
 | `apps/web` | Vite 官方 `react-ts` 模板，包含 React、TypeScript、Tailwind CSS 和 shadcn/ui。UI 组件位于 `src/components/ui/`。 |
 | `apps/backend` | Fastify 后端、账本接口、持仓计算和进程内测试。 |
+| `packages/contracts` | Web 与 Fastify 共用的 HTTP 请求和响应类型。 |
 | `databases/` | SQLite 建表及迁移 SQL。 |
 | `pnpm-workspace.yaml` | 注册 `apps/*` 工作区。依赖版本统一记录在根目录 `pnpm-lock.yaml`。 |
 | `docs/` | 功能需求、原型和开发记录。 |
@@ -19,6 +20,12 @@
 `api/` 通过原生 fetch 调用后端。`queries/` 使用 TanStack Query 管理请求缓存，交易保存后刷新当前账本的资产、交易和持仓详情。`stores/` 使用 Zustand 保存当前账本会话，访问令牌保存在页面内存，断开连接时清理查询缓存。
 
 交易账本表单切页后保留草稿。资产详情弹窗带入当前基金。提交失败后原样重试沿用同一个请求编号。 用户于 2026-12-12 确认重构后的浏览器交易录入验收通过。
+
+## 共享 API 契约
+
+Web 和 Fastify 通过 pnpm 的 `workspace:*` 引用私有包 `@fundmanager/contracts`，使用 `import type` 共享 API 响应结构、交易录入和查询、资产汇总与详情，以及基金名称查询的类型。
+
+修改接口字段时，先更新共享类型，再检查 Fastify 的 JSON Schema、响应转换和 Web 调用方。共享包随前后端进行类型检查，无需单独构建。
 
 ## 本地命令
 
