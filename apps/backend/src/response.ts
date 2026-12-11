@@ -1,5 +1,5 @@
-export function success<T>(data: T) {
-    return { code: '0', data, msg: '成功' }
+export function success<T>(data: T, msg = '成功') {
+    return { code: '0', data, msg }
 }
 
 export function failure(code: string, msg: string) {

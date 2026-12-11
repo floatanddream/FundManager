@@ -44,6 +44,9 @@ export interface LedgerStore {
 
     /** 查询单只基金的用户交易和确认净值。 */
     getFundData(userId: string, fundCode: string): LedgerData
+
+    /** 保存同一净值日期的最新确认值，返回本次是否写入。 */
+    saveConfirmedNav(fundCode: string, quote: Quote): boolean
 }
 
 /** 表示卖出份额超过交易日期可用份额。 */

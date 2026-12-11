@@ -67,6 +67,22 @@ $env:FUND_LEDGER_TOKEN = [Convert]::ToBase64String($tokenBytes)
 
 首次连接 Web 时使用该令牌。若要跨终端重启后继续使用同一个账本，请保留数据库文件并沿用同一个用户 ID。令牌可单独轮换。测试使用独立的内存数据库。
 
+### 手动同步确认净值
+
+按[采集器开发说明](../apps/fund-collector/README.md)启动采集服务，再为 Fastify 配置 `FUND_NAV_COLLECTOR_URL=http://127.0.0.1:8000`。可以先在启动 Fastify 的 PowerShell 中设置 `$env:FUND_NAV_COLLECTOR_URL`，也可以写入 `apps/backend/.env` 后重启后端。
+
+使用当前账本的访问令牌调用 Fastify 的手动同步接口。
+
+```powershell
+$ledgerToken = Read-Host "账本访问令牌"
+curl.exe -sS -X POST "http://localhost:3001/api/funds/001557/nav/sync" `
+    -H "Authorization: Bearer $ledgerToken" `
+    -H "Content-Type: application/json" `
+    --data '{}'
+```
+
+返回 `updated` 表示写入了净值，`unchanged` 表示同一日期的净值一致，`no_data` 表示采集器暂未提供确认净值。`msg` 会说明具体基金、可用的净值日期和同步结果。采集器不可用时返回 HTTP 502，已有净值照常用于估值。同步成功后，在资产详情点击「刷新」即可核对净值日期、市值和盈亏。
+
 ### 后续 PostgreSQL 迁移
 
 SQLite 用于当前本机开发，后续计划采用 PostgreSQL 和 `pg`。迁移时需提供 PostgreSQL 专用建表 SQL，迁入账本、交易和净值并保留记录 ID 与交易顺序，再用相同样例核对迁移前后的份额、成本和盈亏。并发赎回和重复提交需在 PostgreSQL 上复测。Web 沿用相同的业务接口。

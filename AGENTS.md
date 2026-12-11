@@ -37,7 +37,8 @@ FundManager 是一套**设计哲学为轻量化、快速开发、快速响应变
 - 采用 Node.js、TypeScript 和 Fastify，提供 REST JSON API，负责账本、收益计算和预警处理。
 
 #### 数据采集
-- AKShare 通过服务端的 Python 采集任务调用。采集结果交由 Node.js 后端使用，Python 采集任务无需单独运行 HTTP 服务。
+- Python 采集服务在 `apps/fund-collector/` 中使用 AKShare 读取基金数据，通过 HTTP 向 Fastify 提供采集结果。Node.js 后端负责结果校验和入库。
+- Python 本机开发和验证使用独立虚拟环境。采集服务可以独立部署，Fastify 通过配置的服务地址调用。
 
 #### 数据库
 - 首版采用 SQLite，数据库文件由 Fastify 后端统一读写。使用 Node.js 24 内置的 `node:sqlite` 和参数化 SQL。账本、交易、净值及后续盘中估值和预警模块共用此存储，数据库结构及迁移 SQL 统一放在 `databases/`。
@@ -54,6 +55,9 @@ FundManager 是一套**设计哲学为轻量化、快速开发、快速响应变
 - `apps/backend/src/ledger/`：账本业务类型、份额与盈亏计算、账本认证、存储接口及 SQLite 查询和事务。
 - `apps/backend/src/plugins/`：数据库连接、迁移、基金目录缓存和其他 Fastify 插件。
 - `apps/backend/test/`：后端测试与通用测试辅助代码。接口测试放在 `routes/`，插件测试放在 `plugins/`。
+
+#### 数据采集
+- `apps/fund-collector/`：独立基金数据采集服务，包含 AKShare 采集、HTTP 接口和本机及容器部署配置。
 
 #### 前端
 - `apps/web/src/`：Web 应用入口、页面组装和全局样式。

@@ -65,6 +65,16 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
         getFundData(userId, fundCode) {
             const trades = readTrades(database, userId, fundCode)
             return { trades, quotes: readQuotes(database, [fundCode]) }
+        },
+
+        saveConfirmedNav(fundCode, quote) {
+            const result = database.prepare(`
+                INSERT INTO fund_navs (fund_code, nav_date, unit_nav)
+                VALUES (?, ?, ?)
+                ON CONFLICT (fund_code, nav_date) DO UPDATE SET unit_nav = excluded.unit_nav
+                WHERE fund_navs.unit_nav <> excluded.unit_nav
+            `).run(fundCode, quote.navDate, quote.nav)
+            return Number(result.changes) > 0
         }
     }
 }
