@@ -15,6 +15,7 @@ type TradeFields = Omit<TradeDraft, 'fundCode' | 'fundName'>
 
 export type RecordTrade = (trade: TradeInput, idempotencyKey: string) => Promise<void>
 
+/** 兼容账本自由录入和资产详情固定基金两种模式，同一笔交易重试时保留请求编号。 */
 export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade, onSaved }: {
     fund?: Pick<TradeDraft, 'fundCode' | 'fundName'>
 

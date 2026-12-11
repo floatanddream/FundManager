@@ -11,6 +11,7 @@ const navigation = [
     { page: 'ledger', label: '交易账本', icon: BookOpenText },
 ] as const
 
+/** 集中呈现账本导航、刷新和断开入口，让页面聚焦各自的业务内容。 */
 export function AppLayout({ route, currentPosition, refreshing, submitting, error, refreshData, onDisconnect, children }: {
     route: Route
 

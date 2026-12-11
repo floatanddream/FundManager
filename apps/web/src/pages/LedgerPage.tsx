@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayedFundName, formatDate, formatMoney, formatQuantity, unitPrice } from '@/lib/format'
 
+/** 切离账本页时隐藏录入表单，保持它挂载以保留未提交的草稿。 */
 export function LedgerPage({ trades, loading, hidden, submitting, onRecordTrade }: {
     trades: Trade[]
 

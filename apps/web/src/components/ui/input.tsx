@@ -1,6 +1,7 @@
 import type { InputHTMLAttributes } from 'react'
 import { cn } from 'cn'
 
+/** 保留原生输入类型、校验和辅助属性，并统一输入控件样式。 */
 function Input({ className, type, ...props }: InputHTMLAttributes<HTMLInputElement>) {
     return (
         <input

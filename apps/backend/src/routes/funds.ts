@@ -6,6 +6,7 @@ interface FundParams {
     fundCode: string;    //基金代码(必填)
 }
 
+/** 基金名称优先来自公共目录，目录无匹配时查找当前账本的交易记录。 */
 const funds: FastifyPluginAsync = async (fastify) => {
     fastify.get<{ Params: FundParams }>('/api/funds/:fundCode/name', {
         preHandler: authenticateLedger,
@@ -19,6 +20,14 @@ const funds: FastifyPluginAsync = async (fastify) => {
     }, getFundName)
 }
 
+/**
+ * 按基金代码查找交易录入所用的基金名称。
+ *
+ * @remarks 先查询公共基金目录，未匹配时查找当前账本的交易名称。接口要求有效的账本访问令牌。
+ * @param request 包含六位基金代码和认证后绑定的账本用户
+ * @param reply 用于设置当前 HTTP 响应的状态码
+ * @returns 基金名称及其来源提示。未找到名称时返回 404，公共目录不可用且无历史名称时返回 503
+ */
 async function getFundName(request: FastifyRequest<{ Params: FundParams }>, reply: FastifyReply) {
     const { fundCode } = request.params
     if (!request.server.ledgerStore || !request.ledgerUserId) {

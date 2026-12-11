@@ -1,5 +1,13 @@
 export type ApiFailure = Error & { status?: number }
 
+/**
+ * 解析统一 API 响应并保留 HTTP 错误状态，读写操作可分别设置重试。
+ *
+ * @param path 相对于当前站点的 API 路径
+ * @param token 当前账本访问令牌
+ * @param options 可传请求内容、标头和取消信号
+ * @param retry 是否重试网络错误和服务端错误
+ */
 export async function requestJson<T>(
     path: string,
     token: string,

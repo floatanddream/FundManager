@@ -24,12 +24,14 @@ export const percentage = new Intl.NumberFormat('zh-CN', {
     maximumFractionDigits: 2,
 })
 
+/** 以浏览器的本地日期填充交易日期，避免 UTC 日期跨日。 */
 export function localDate() {
     const now = new Date()
     const offset = now.getTimezoneOffset() * 60_000
     return new Date(now.getTime() - offset).toISOString().slice(0, 10)
 }
 
+/** 以人民币格式显示金额，固定保留两位小数。 */
 export function formatMoney(value: number) {
     return currency.format(value)
 }
@@ -38,18 +40,22 @@ function formatAmount(value: number) {
     return amount.format(value)
 }
 
+/** 份额最多显示六位小数，隐藏多余的末尾零。 */
 export function formatQuantity(value: number) {
     return quantity.format(value)
 }
 
+/** 正盈亏显式显示加号，便于和亏损、零盈亏区分。 */
 export function formatProfit(value: number) {
     return `${value > 0 ? '+' : ''}${formatAmount(value)}`
 }
 
+/** 为正值、负值和零值返回各自的展示样式。 */
 export function profitClass(value: number) {
     return value > 0 ? 'profit-positive' : value < 0 ? 'profit-negative' : 'profit-neutral'
 }
 
+/** 按本地日历显示账本日期，无法转换时保留原值。 */
 export function formatDate(value: string) {
     const date = new Date(`${value}T00:00:00`)
     if (Number.isNaN(date.getTime())) {
@@ -62,6 +68,7 @@ export function formatDate(value: string) {
     }).format(date)
 }
 
+/** 优先显示基金目录名称，目录无匹配时显示交易录入名称。 */
 export function displayedFundName(fund: { fundName: string; displayFundName?: string }) {
     return fund.displayFundName ?? fund.fundName
 }

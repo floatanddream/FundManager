@@ -37,6 +37,7 @@ interface FundCatalog {
     available: boolean;    //目录是否在缓存有效期内(必填)
 }
 
+/** 基金目录按进程缓存，并合并同时触发的目录刷新请求。 */
 export default fp(async (fastify) => {
     let names = new Map<string, string>()
     let expiresAt = 0

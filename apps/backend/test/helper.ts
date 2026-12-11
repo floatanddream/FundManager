@@ -6,12 +6,14 @@ const require = createRequire(import.meta.url)
 const helper = require('fastify-cli/helper.js')
 const appPath = fileURLToPath(new URL('../dist/app.js', import.meta.url))
 
+/** 配置 Fastify 测试加载器，沿用被测应用的插件注册方式。 */
 function config() {
     return {
         skipOverride: true
     }
 }
 
+/** 为每个测试使用内存账本，并在测试结束时恢复原有数据库配置。 */
 async function build() {
     const previousDbPath = process.env.FUND_LEDGER_DB_PATH
     process.env.FUND_LEDGER_DB_PATH = ':memory:'

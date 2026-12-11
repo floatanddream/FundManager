@@ -38,6 +38,14 @@ const assets: FastifyPluginAsync = async (fastify) => {
     }, getFundPosition)
 }
 
+/**
+ * 查询当前账本中一只基金的持仓及交易明细。
+ *
+ * @remarks 使用最近确认净值估值。尚无确认净值时，使用最近一笔交易净值。
+ * @param request 包含基金代码和认证后的账本用户
+ * @param reply 用于设置当前 HTTP 响应的状态码
+ * @returns 基金持仓和按日期倒序排列的交易。账本无该基金交易时返回 404
+ */
 async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId
@@ -66,6 +74,14 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     }, `已查询基金 ${fundCode} 的资产详情`)
 }
 
+/**
+ * 汇总当前账本的持仓市值、成本和盈亏。
+ *
+ * @remarks 只展示仍持有的基金。已实现盈亏包含已清仓基金。
+ * @param request 提供认证后的账本用户
+ * @param reply 用于设置当前 HTTP 响应的状态码
+ * @returns 持仓列表和资产汇总，空账本也返回完整汇总结构
+ */
 async function getAssets(request: FastifyRequest, reply: FastifyReply) {
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId

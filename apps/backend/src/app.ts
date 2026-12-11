@@ -10,6 +10,7 @@ export interface AppOptions extends FastifyServerOptions, Partial<AutoloadPlugin
 const options: AppOptions = {
 }
 
+/** 通过 Fastify 自动加载项目插件和路由，并为它们设置统一的错误响应。 */
 const app: FastifyPluginAsync<AppOptions> = async (
   fastify,
   opts

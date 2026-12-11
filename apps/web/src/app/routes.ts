@@ -14,6 +14,7 @@ function subscribeToHash(listener: () => void) {
     return () => window.removeEventListener('hashchange', listener)
 }
 
+/** 订阅浏览器地址的 hash 变化，供应用切换当前页面。 */
 export function useRoute(): Route {
     const hash = useSyncExternalStore(subscribeToHash, readHash)
     const route = hash.slice(1)
@@ -23,6 +24,7 @@ export function useRoute(): Route {
     return route === '/ledger' ? { page: 'ledger' } : { page: 'assets' }
 }
 
+/** 将页面和基金代码写入 hash，使前进和后退可以恢复页面。 */
 export function navigate(route: Route) {
     const path = route.page === 'position'
         ? `/position/${encodeURIComponent(route.fundCode)}`

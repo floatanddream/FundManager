@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Input } from '@/components/ui/input'
 
+/** 只有服务端账本校验通过后才完成连接，失败信息显示在令牌输入旁。 */
 export function ConnectLedgerPage({ onConnect }: { onConnect: (token: string) => Promise<void> }) {
     const [tokenDraft, setTokenDraft] = useState('')
     const [connecting, setConnecting] = useState(false)

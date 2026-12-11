@@ -19,6 +19,7 @@ const emptyAssets: AssetSummary = {
     realizedProfit: 0,
 }
 
+/** 先验证账本连接并预载初始数据，再渲染可访问账本的页面。 */
 export default function App() {
     const session = useSession((state) => state.session)
     const setSession = useSession((state) => state.setSession)

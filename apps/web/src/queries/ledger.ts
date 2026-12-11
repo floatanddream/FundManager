@@ -19,6 +19,7 @@ function tradesQuery({ id, token }: LedgerSession) {
     })
 }
 
+/** 在进入账本页面前并行校验两项读取接口，任一失败都会清理此次会话缓存。 */
 export async function prepareLedger(session: LedgerSession, client: QueryClient) {
     try {
         await Promise.all([
@@ -31,6 +32,7 @@ export async function prepareLedger(session: LedgerSession, client: QueryClient)
     }
 }
 
+/** 绑定当前账本的查询和交易写入，保存后让活跃页面重新读取受影响的数据。 */
 export function useLedger(session: LedgerSession, fundCode: string | null) {
     const client = useQueryClient()
     const assets = useQuery(assetsQuery(session))

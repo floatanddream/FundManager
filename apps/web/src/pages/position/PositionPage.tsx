@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayedFundName, formatDate, formatMoney, formatProfit, formatQuantity, percentage, profitClass, unitPrice } from '@/lib/format'
 
+/** 组合当前基金的持仓汇总、交易历史与固定基金的录入入口。 */
 export function PositionPage({
     detail,
     position,

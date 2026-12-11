@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { displayedFundName } from '@/lib/format'
 import type { TradeType } from '@/lib/trade-form'
 
+/** 根据入口确定交易类型，保存成功后关闭弹窗。 */
 export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
     position: Position
 

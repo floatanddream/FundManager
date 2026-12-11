@@ -34,6 +34,7 @@ function MetricCard({
     )
 }
 
+/** 展示账本汇总和最近交易，持仓搜索仅筛选明细列表。 */
 export function AssetsPage({ assets, trades, loading }: {
     assets: AssetSummary
 

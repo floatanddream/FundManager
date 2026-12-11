@@ -54,6 +54,7 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
     request.ledgerUserId = userId
 }
 
+/** 在请求缺少数据库配置时，返回可定位到服务端配置的错误提示。 */
 export function ledgerNotConfigured() {
     return failure('LEDGER_NOT_CONFIGURED', '后端尚未配置账本数据库，请设置数据库路径')
 }

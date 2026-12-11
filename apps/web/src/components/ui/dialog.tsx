@@ -5,22 +5,27 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
+/** 为触发器、内容和关闭控件提供同一弹窗状态。 */
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
     return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }
 
+/** 使用 Base UI 关联触发控件和弹窗焦点。 */
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
     return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
 }
 
+/** 将弹窗挂载到页面上层，避免受普通布局容器裁剪。 */
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
     return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
 }
 
+/** 通过 Base UI 关闭当前弹窗，可组合已有按钮。 */
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
     return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
+/** 展示当前模态窗口背后的遮罩和开关过渡。 */
 function DialogOverlay({
     className,
     ...props
@@ -38,6 +43,7 @@ function DialogOverlay({
     )
 }
 
+/** 组合弹窗主体和遮罩，允许业务表单提供自己的关闭入口。 */
 function DialogContent({
     className,
     children,
@@ -81,6 +87,7 @@ function DialogContent({
     )
 }
 
+/** 为标题和上下文说明提供统一间距。 */
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
     return (
         <div
@@ -91,6 +98,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
     )
 }
 
+/** 提供响应式操作区排列，调用方可选择使用通用关闭按钮。 */
 function DialogFooter({
     className,
     showCloseButton = false,
@@ -118,6 +126,7 @@ function DialogFooter({
     )
 }
 
+/** 为模态窗口设置可供辅助技术读取的标题。 */
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     return (
         <DialogPrimitive.Title
@@ -131,6 +140,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     )
 }
 
+/** 为模态窗口提供和标题关联的上下文说明。 */
 function DialogDescription({
     className,
     ...props

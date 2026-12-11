@@ -68,6 +68,14 @@ const trades: FastifyPluginAsync = async (fastify) => {
     }, createTrade)
 }
 
+/**
+ * 查询当前账本的交易记录。
+ *
+ * @remarks 提供基金代码时，只返回该基金的交易。基金目录名称单独返回，保留交易录入名称。
+ * @param request 提供认证后的账本用户和可选的基金代码
+ * @param reply 用于设置当前 HTTP 响应的状态码
+ * @returns 交易记录列表，查无对应交易时返回空数组
+ */
 async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId
@@ -92,6 +100,14 @@ async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, 
     return success(data, `已查询${subject}，共 ${filteredTrades.length} 笔`)
 }
 
+/**
+ * 记录一笔已确认的申购或赎回。
+ *
+ * @remarks 录入前校验交易日期和数值精度。重复提交相同幂等键和交易内容时返回原记录。
+ * @param request 包含交易内容、可选的幂等键及认证后的账本用户
+ * @param reply 用于设置当前 HTTP 响应的状态码
+ * @returns 新增时返回 201，幂等重试返回 200，份额不足或幂等键冲突时返回 409
+ */
 async function createTrade(request: FastifyRequest<{ Body: NewTrade }>, reply: FastifyReply) {
     const validationError = validateTradePrecision(request.body)
     if (validationError) {

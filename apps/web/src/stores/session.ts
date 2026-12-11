@@ -12,6 +12,7 @@ type SessionStore = {
     setSession: (session: LedgerSession | null) => void;    //更新当前连接(必填)
 }
 
+/** 仅在页面内存中保存当前账本的令牌和缓存标识。 */
 export const useSession = create<SessionStore>((set) => ({
     session: null,
     setSession: (session) => set({ session }),
