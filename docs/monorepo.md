@@ -35,6 +35,14 @@ pnpm dev
 
 ## 本地账本配置
 
+### Web 与后端的响应约定
+
+后端响应均包含 `code`、`data` 和 `msg`。成功时 `code` 为字符串 `"0"`，`data` 保留原始 JSON 类型。例如空交易列表返回 `{"code":"0","data":[],"msg":"成功"}`。新交易仍返回 HTTP 201，幂等重试返回 HTTP 200。
+
+失败时保留相应的 HTTP 状态码，`data` 为 `null`，`msg` 提供错误说明。例如令牌无效返回 HTTP 401 和 `INVALID_TOKEN`，身份配置缺失返回 HTTP 503 和 `AUTH_NOT_CONFIGURED`。Web 从成功响应读取 `data`，从失败响应读取 `msg`。
+
+### 连接个人账本
+
 首批使用 Node.js 24 内置的 SQLite 驱动。个人开发环境由后端把一个访问令牌绑定到一个用户。Web 请求携带 Bearer 令牌，后端从服务端配置确定账本归属。Web 与后端通过 `/api` 通信。
 
 在启动后端的 PowerShell 中设置以下环境变量。示例将数据库文件放在仓库根目录，路径使用绝对路径，便于从工作区的不同目录启动。

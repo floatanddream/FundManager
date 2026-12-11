@@ -1,6 +1,7 @@
+import { success, failure } from '../response.js'
 import type { FastifyPluginAsync } from 'fastify'
 import { calculatePosition } from '../ledger/calculations.js'
-import { authenticateLedger, toTradeResponse } from '../ledger/http.js'
+import { authenticateLedger, toTradeResponse, withDisplayFundName } from '../ledger/http.js'
 import type { Position, Quote, Trade } from '../ledger/types.js'
 
 interface AssetsSummary {
@@ -21,19 +22,24 @@ interface FundParams {
 
 /** 注册当前账本的持仓与资产详情 API。 */
 const assets: FastifyPluginAsync = async (fastify) => {
-    fastify.get('/api/assets', { preHandler: authenticateLedger }, async (request) => {
+    fastify.get('/api/assets', { preHandler: authenticateLedger }, async (request, reply) => {
         const store = fastify.ledgerStore
         const userId = request.ledgerUserId
 
         if (!store || !userId) {
-            return { message: '账本服务尚未配置' }
+            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
         }
 
         const { trades, quotes } = store.getLedgerData(userId)
         const allPositions = calculatePositions(trades, quotes)
         const positions = allPositions.filter((position) => position.shares > 0)
 
-        return summarizeAssets(positions, allPositions)
+        const summary = summarizeAssets(positions, allPositions)
+        if (!positions.length) {
+            return success(summary)
+        }
+        const { names } = await fastify.getFundCatalog()
+        return success({ ...summary, positions: positions.map((position) => withDisplayFundName(position, names)) })
     })
 
     fastify.get<{ Params: FundParams }>('/api/assets/:fundCode', {
@@ -52,13 +58,13 @@ const assets: FastifyPluginAsync = async (fastify) => {
         const userId = request.ledgerUserId
 
         if (!store || !userId) {
-            return reply.code(503).send({ message: '账本服务尚未配置' })
+            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
         }
 
         const { trades, quotes } = store.getFundData(userId, request.params.fundCode)
 
         if (trades.length === 0) {
-            return reply.code(404).send({ message: '账本中没有该基金的交易记录' })
+            return reply.code(404).send(failure('FUND_NOT_FOUND', '账本中没有该基金的交易记录'))
         }
 
         const position = calculatePosition(trades, quotes.get(request.params.fundCode) ?? null)
@@ -67,7 +73,11 @@ const assets: FastifyPluginAsync = async (fastify) => {
                 || right.createdAt.localeCompare(left.createdAt))
             .map(toTradeResponse)
 
-        return { position, trades: responseTrades }
+        const { names } = await fastify.getFundCatalog()
+        return success({
+            position: withDisplayFundName(position, names),
+            trades: responseTrades.map((trade) => withDisplayFundName(trade, names))
+        })
     })
 }
 

@@ -35,11 +35,16 @@ import './App.css'
 type Trade = TradeInput & {
     id: string
     cashAmount: number
+
+    displayFundName?: string;    //基金目录名称(非必填)
 }
 
 type Position = {
     fundCode: string
     fundName: string
+
+    displayFundName?: string;    //基金目录名称(非必填)
+
     shares: number
     cost: number
     nav: number
@@ -190,8 +195,8 @@ async function requestJson<T>(
             if (!response.ok) {
                 let message = `请求失败（${response.status}）`
                 try {
-                    const payload = await response.json() as { message?: string }
-                    message = payload.message ?? message
+                    const payload = await response.json() as { msg?: string }
+                    message = payload.msg ?? message
                 } catch {
                     // 非 JSON 响应保留状态码提示。
                 }
@@ -205,7 +210,13 @@ async function requestJson<T>(
                 throw error
             }
 
-            return await response.json() as T
+            const payload = await response.json() as { code: string; data: T; msg: string }
+            if (payload.code !== '0' || !('data' in payload)) {
+                const error = new Error(payload.msg || '接口响应格式异常') as ApiFailure
+                error.status = response.status
+                throw error
+            }
+            return payload.data
         } catch (error) {
             const failure = error as ApiFailure
             if (failure.name === 'AbortError') {
@@ -274,6 +285,10 @@ function MetricCard({
     )
 }
 
+function displayedFundName(fund: Pick<Position, 'fundName' | 'displayFundName'>) {
+    return fund.displayFundName ?? fund.fundName
+}
+
 function App() {
     const [route, setRoute] = useState<Route>(readRoute)
     const [token, setToken] = useState('')
@@ -303,6 +318,10 @@ function App() {
     const requestKey = useRef(crypto.randomUUID())
     const sessionEpoch = useRef(0)
     const preloadedToken = useRef('')
+    const fundLookup = useRef<AbortController | null>(null)
+    const [fundLookupMessage, setFundLookupMessage] = useState('')
+
+    useEffect(() => () => fundLookup.current?.abort(), [])
 
     useEffect(() => {
         const syncRoute = () => setRoute(readRoute())
@@ -384,14 +403,14 @@ function App() {
         const query = search.trim().toLocaleLowerCase()
         return !query
             || position.fundCode.toLocaleLowerCase().includes(query)
-            || position.fundName.toLocaleLowerCase().includes(query)
+            || displayedFundName(position).toLocaleLowerCase().includes(query)
     })
 
     const filteredTrades = trades.filter((trade) => {
         const query = search.trim().toLocaleLowerCase()
         return !query
             || trade.fundCode.toLocaleLowerCase().includes(query)
-            || trade.fundName.toLocaleLowerCase().includes(query)
+            || displayedFundName(trade).toLocaleLowerCase().includes(query)
     })
     const estimatedPositionCount = assets.positions.filter((position) => position.navSource === 'trade').length
 
@@ -441,6 +460,45 @@ function App() {
         setSubmitError('')
     }
 
+    function updateFundCode(value: string) {
+        const code = value.trim()
+        if (code === form.fundCode.trim()) {
+            updateForm('fundCode', value)
+            return
+        }
+        fundLookup.current?.abort()
+        updateForm('fundCode', value)
+        setForm((current) => ({ ...current, fundName: '' }))
+        setFundLookupMessage('')
+        if (!token || !/^\d{6}$/.test(code)) {
+            return
+        }
+
+        const controller = new AbortController()
+        fundLookup.current = controller
+        const epoch = sessionEpoch.current
+        const timer = window.setTimeout(async () => {
+            setFundLookupMessage('正在查询基金名称…')
+            try {
+                const result = await requestJson<{ fundName: string }>(
+                    `/api/funds/${code}/name`, token, { signal: controller.signal }, false,
+                )
+                if (!controller.signal.aborted && epoch === sessionEpoch.current) {
+                    updateForm('fundName', result.fundName)
+                    setFundLookupMessage('已自动填入基金名称')
+                }
+            } catch (error) {
+                if (!controller.signal.aborted && epoch === sessionEpoch.current) {
+                    const status = (error as ApiFailure).status
+                    setFundLookupMessage(status === 404
+                        ? '未查到基金名称，请手动填写'
+                        : '暂时无法查询基金名称，请手动填写')
+                }
+            }
+        }, 250)
+        controller.signal.addEventListener('abort', () => window.clearTimeout(timer), { once: true })
+    }
+
     async function recordTrade(
         event: FormEvent<HTMLFormElement> | MouseEvent<HTMLButtonElement>,
         retryTrade?: TradeInput,
@@ -475,6 +533,8 @@ function App() {
             }
             setLastFailedTrade(null)
             requestKey.current = crypto.randomUUID()
+            fundLookup.current?.abort()
+            setFundLookupMessage('')
             setForm((current) => ({
                 ...current,
                 fundCode: '',
@@ -600,6 +660,11 @@ function App() {
                     <div className="connection-state"><span />账本已连接</div>
                     <button type="button" className="disconnect-button" disabled={submitting || refreshing} onClick={() => {
                         sessionEpoch.current += 1
+                        fundLookup.current?.abort()
+                        setFundLookupMessage('')
+                        setForm((current) => ({ ...current, fundCode: '', fundName: '' }))
+                        requestKey.current = crypto.randomUUID()
+                        setLastFailedTrade(null)
                         setToken('')
                         setAssets(emptyAssets)
                         setTrades([])
@@ -630,7 +695,7 @@ function App() {
                         <div>
                             <h1>{activeLabel}</h1>
                             <p>{route.page === 'position' && currentPosition
-                                ? `${currentPosition.fundName} · ${currentPosition.fundCode}`
+                                ? `${displayedFundName(currentPosition)} · ${currentPosition.fundCode}`
                                 : '记录并核对您的基金投资'}</p>
                         </div>
                     </div>
@@ -752,12 +817,12 @@ function App() {
                                                                 key={position.fundCode}
                                                                 className="clickable-row"
                                                                 tabIndex={0}
-                                                                aria-label={`查看 ${position.fundName} 资产详情`}
+                                                                aria-label={`查看 ${displayedFundName(position)} 资产详情`}
                                                                 onClick={openPosition}
                                                                 onKeyDown={openWithKeyboard}
                                                             >
                                                                 <TableCell>
-                                                                    <span className="fund-name">{position.fundName}</span>
+                                                                    <span className="fund-name">{displayedFundName(position)}</span>
                                                                     <span className="fund-code">
                                                                         {position.fundCode}
                                                                         {position.navSource === 'trade' ? (
@@ -835,7 +900,7 @@ function App() {
                                                                     : <ArrowUpRight aria-hidden="true" size={17} />}
                                                             </div>
                                                             <div className="recent-name">
-                                                                <strong>{trade.fundName}</strong>
+                                                                <strong>{displayedFundName(trade)}</strong>
                                                                 <span>{formatDate(trade.date)}</span>
                                                             </div>
                                                             <span className="recent-action">{trade.type === 'buy' ? '申购' : '赎回'}</span>
@@ -889,7 +954,7 @@ function App() {
                                                 <Input
                                                     id="fund-code"
                                                     value={form.fundCode}
-                                                    onChange={(event) => updateForm('fundCode', event.target.value)}
+                                                    onChange={(event) => updateFundCode(event.target.value)}
                                                     placeholder="例如 001557"
                                                     autoComplete="off"
                                                     required
@@ -900,11 +965,19 @@ function App() {
                                                 <Input
                                                     id="fund-name"
                                                     value={form.fundName}
-                                                    onChange={(event) => updateForm('fundName', event.target.value)}
-                                                    placeholder="输入基金全称"
+                                                    onChange={(event) => {
+                                                        fundLookup.current?.abort()
+                                                        setFundLookupMessage('')
+                                                        updateForm('fundName', event.target.value)
+                                                    }}
+                                                    aria-describedby="fund-name-status"
+                                                    placeholder="可自动填入，也可手动填写"
                                                     autoComplete="off"
                                                     required
                                                 />
+                                                <span id="fund-name-status" role="status" className="text-xs text-muted-foreground">
+                                                    {fundLookupMessage}
+                                                </span>
                                             </div>
                                             <div className="form-field">
                                                 <label htmlFor="trade-date">确认日期</label>
@@ -1027,7 +1100,7 @@ function App() {
                                                     <TableRow key={trade.id}>
                                                         <TableCell className="date-cell">{formatDate(trade.date)}</TableCell>
                                                         <TableCell>
-                                                            <span className="fund-name">{trade.fundName}</span>
+                                                            <span className="fund-name">{displayedFundName(trade)}</span>
                                                             <span className="fund-code">{trade.fundCode}</span>
                                                         </TableCell>
                                                         <TableCell>
@@ -1100,7 +1173,7 @@ function PositionPage({
                 <div className="position-summary-head">
                     <div>
                         <div className="position-name-row">
-                            <h2>{activePosition.fundName}</h2>
+                            <h2>{displayedFundName(activePosition)}</h2>
                             <span className="fund-code large-code">{activePosition.fundCode}</span>
                         </div>
                         <span className="nav-source">

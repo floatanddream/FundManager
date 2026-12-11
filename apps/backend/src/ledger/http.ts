@@ -1,3 +1,4 @@
+import { failure } from '../response.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Trade } from './types.js'
@@ -32,7 +33,7 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
     const userId = process.env.FUND_LEDGER_USER_ID
 
     if (!token || !userId) {
-        await reply.code(503).send({ message: '账本认证尚未配置' })
+        await reply.code(503).send(failure('AUTH_NOT_CONFIGURED', '账本认证尚未配置'))
         return
     }
 
@@ -40,12 +41,12 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
     const bearerToken = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
 
     if (!sameToken(token, bearerToken)) {
-        await reply.code(401).send({ message: '未通过账本认证' })
+        await reply.code(401).send(failure('INVALID_TOKEN', '未通过账本认证'))
         return
     }
 
     if (!request.server.ledgerStore) {
-        await reply.code(503).send({ message: '账本服务尚未配置' })
+        await reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
         return
     }
 
@@ -66,6 +67,12 @@ export function toTradeResponse(trade: Trade): TradeResponse {
         cashAmount: Number(cashAmountInCents(trade)) / 100,
         createdAt: trade.createdAt
     }
+}
+
+/** 为读取结果附加目录名称，保留交易录入时的名称。 */
+export function withDisplayFundName<T extends { fundCode: string }>(record: T, names: ReadonlyMap<string, string>) {
+    const displayFundName = names.get(record.fundCode)
+    return displayFundName ? { ...record, displayFundName } : record
 }
 
 // 以固定时间比较方式验证账本访问令牌。

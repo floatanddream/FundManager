@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { afterEach, beforeEach, test, vi } from 'vitest'
 import { build } from '../helper'
+
+beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('var r = [["001557","TH","天弘中证500指数增强C"]];')))
+})
+
+afterEach(() => {
+    vi.unstubAllGlobals()
+})
 
 test('用独立内存账本从录入交易核对到资产详情', async () => {
     process.env.FUND_LEDGER_DB_PATH = ':memory:'
@@ -8,7 +16,7 @@ test('用独立内存账本从录入交易核对到资产详情', async () => {
     process.env.FUND_LEDGER_TOKEN = 'flow-test-secret'
     const app = await build()
     const headers = { authorization: 'Bearer flow-test-secret' }
-    const fund = { fundCode: '001557', fundName: '天弘中证500指数增强C' }
+    const fund = { fundCode: '001557', fundName: '3421' }
     const trades = [
         { type: 'buy', date: '2026-01-05', shares: 100, nav: 1, fee: 1 },
         { type: 'buy', date: '2026-01-06', shares: 100, nav: 1.5, fee: 1 },
@@ -19,27 +27,35 @@ test('用独立内存账本从录入交易核对到资产详情', async () => {
             method: 'POST', url: '/api/trades', headers, payload: { ...fund, ...trade },
         })
         assert.equal(response.statusCode, 201, response.payload)
+        assert.equal(response.json().code, '0')
     }
     const rejected = await app.inject({
         method: 'POST', url: '/api/trades', headers,
         payload: { ...fund, ...trades[2], shares: 151 },
     })
     assert.equal(rejected.statusCode, 409, rejected.payload)
+    assert.equal(rejected.json().code, 'INSUFFICIENT_SHARES')
+    assert.equal(rejected.json().data, null)
     const ledger = await app.inject({ url: '/api/trades', headers })
-    assert.equal(ledger.json().length, 3)
-    assert.deepEqual(ledger.json().map((trade: { cashAmount: number }) => trade.cashAmount), [79.5, 151, 101])
+    assert.equal(ledger.json().data.length, 3)
+    assert.equal(ledger.json().data[0].fundName, '3421')
+    assert.equal(ledger.json().data[0].displayFundName, '天弘中证500指数增强C')
+    assert.deepEqual(ledger.json().data.map((trade: { cashAmount: number }) => trade.cashAmount), [79.5, 151, 101])
     const assets = await app.inject({ url: '/api/assets', headers })
-    const summary = assets.json()
+    const summary = assets.json().data
     assert.equal(summary.totalValue, 240)
     assert.equal(summary.totalCost, 189)
     assert.equal(summary.holdingProfit, 51)
     assert.equal(summary.realizedProfit, 16.5)
     assert.equal(summary.positions.length, 1)
+    assert.equal(summary.positions[0].fundName, '3421')
+    assert.equal(summary.positions[0].displayFundName, '天弘中证500指数增强C')
     const detail = await app.inject({ url: '/api/assets/001557', headers })
-    assert.deepEqual(detail.json().position, summary.positions[0])
-    assert.equal(detail.json().position.navSource, 'trade')
-    assert.equal(detail.json().position.shares, 150)
-    assert.equal(detail.json().trades.length, 3)
+    assert.deepEqual(detail.json().data.position, summary.positions[0])
+    assert.equal(detail.json().data.position.navSource, 'trade')
+    assert.equal(detail.json().data.position.shares, 150)
+    assert.equal(detail.json().data.trades.length, 3)
+    assert.equal(detail.json().data.trades[0].displayFundName, '天弘中证500指数增强C')
 })
 
 test('交易重试只入账一次，同一幂等键不能修改原交易', async () => {
@@ -53,9 +69,10 @@ test('交易重试只入账一次，同一幂等键不能修改原交易', async
     assert.equal(first.statusCode, 201)
     const retry = await app.inject({ method: 'POST', url: '/api/trades', headers, payload })
     assert.equal(retry.statusCode, 200)
-    assert.equal(retry.json().id, first.json().id)
+    assert.equal(retry.json().data.id, first.json().data.id)
     const conflict = await app.inject({ method: 'POST', url: '/api/trades', headers, payload: { ...payload, shares: 11 } })
     assert.equal(conflict.statusCode, 409)
+    assert.equal(conflict.json().code, 'IDEMPOTENCY_CONFLICT')
     const ledger = await app.inject({ url: '/api/trades', headers })
-    assert.equal(ledger.json().length, 1)
+    assert.equal(ledger.json().data.length, 1)
 })

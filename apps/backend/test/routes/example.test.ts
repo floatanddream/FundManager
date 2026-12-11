@@ -9,5 +9,5 @@ test('example is loaded', async () => {
         url: '/example'
     })
 
-    assert.equal(res.payload, 'this is an example')
+    assert.deepStrictEqual(res.json(), { code: '0', data: 'this is an example', msg: '成功' })
 })

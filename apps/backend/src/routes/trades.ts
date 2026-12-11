@@ -1,8 +1,9 @@
+import { success, failure, responseSchema } from '../response.js'
 import type { FastifyPluginAsync } from 'fastify'
 import {
     authenticateLedger,
     toTradeResponse,
-    type TradeResponse
+    withDisplayFundName
 } from '../ledger/http.js'
 import {
     IdempotencyConflictError,
@@ -42,12 +43,12 @@ const trades: FastifyPluginAsync = async (fastify) => {
                 }
             }
         }
-    }, async (request) => {
+    }, async (request, reply) => {
         const store = fastify.ledgerStore
         const userId = request.ledgerUserId
 
         if (!store || !userId) {
-            return { message: '账本服务尚未配置' }
+            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
         }
 
         const userTrades = store.listTrades(userId)
@@ -55,10 +56,14 @@ const trades: FastifyPluginAsync = async (fastify) => {
             ? userTrades.filter((trade) => trade.fundCode === request.query.fundCode)
             : userTrades
 
-        return filteredTrades.map(toTradeResponse)
+        if (!filteredTrades.length) {
+            return success([])
+        }
+        const { names } = await fastify.getFundCatalog()
+        return success(filteredTrades.map((trade) => withDisplayFundName(toTradeResponse(trade), names)))
     })
 
-    fastify.post<{ Body: NewTrade; Reply: TradeResponse | { message: string } }>('/api/trades', {
+    fastify.post<{ Body: NewTrade }>('/api/trades', {
         preHandler: authenticateLedger,
         schema: {
             body: tradeBodySchema,
@@ -69,8 +74,8 @@ const trades: FastifyPluginAsync = async (fastify) => {
                 }
             },
             response: {
-                201: tradeResponseSchema,
-                200: tradeResponseSchema,
+                201: responseSchema(tradeResponseSchema),
+                200: responseSchema(tradeResponseSchema),
                 400: messageResponseSchema,
                 401: messageResponseSchema,
                 409: messageResponseSchema,
@@ -81,14 +86,14 @@ const trades: FastifyPluginAsync = async (fastify) => {
         const validationError = validateTradePrecision(request.body)
 
         if (validationError) {
-            return reply.code(400).send({ message: validationError })
+            return reply.code(400).send(failure('INVALID_REQUEST', validationError))
         }
 
         const store = fastify.ledgerStore
         const userId = request.ledgerUserId
 
         if (!store || !userId) {
-            return reply.code(503).send({ message: '账本服务尚未配置' })
+            return reply.code(503).send(failure('LEDGER_NOT_CONFIGURED', '账本服务尚未配置'))
         }
 
         try {
@@ -100,14 +105,14 @@ const trades: FastifyPluginAsync = async (fastify) => {
                 idempotencyKey
             )
             const statusCode = result.duplicate ? 200 : 201
-            return reply.code(statusCode).send(toTradeResponse(result.trade))
+            return reply.code(statusCode).send(success(toTradeResponse(result.trade)))
         } catch (error) {
             if (error instanceof InsufficientSharesError) {
-                return reply.code(409).send({ message: error.message })
+                return reply.code(409).send(failure('INSUFFICIENT_SHARES', error.message))
             }
 
             if (error instanceof IdempotencyConflictError) {
-                return reply.code(409).send({ message: error.message })
+                return reply.code(409).send(failure('IDEMPOTENCY_CONFLICT', error.message))
             }
 
             throw error
@@ -132,11 +137,7 @@ const tradeResponseSchema = {
     }
 } as const
 
-const messageResponseSchema = {
-    type: 'object',
-    required: ['message'],
-    properties: { message: { type: 'string' } }
-} as const
+const messageResponseSchema = responseSchema({ type: 'null' })
 
 // 校验交易小数精度和日期格式。
 function validateTradePrecision(trade: NewTrade): string | null {
