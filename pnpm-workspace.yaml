@@ -1,0 +1,6 @@
+packages:
+    - 'apps/*'
+
+# Vite 8.4.2 发布未满 pnpm 默认的一天等待期。仅允许此确切版本。
+minimumReleaseAgeExclude:
+    - 'vite@8.4.2'

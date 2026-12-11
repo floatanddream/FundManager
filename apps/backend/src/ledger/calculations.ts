@@ -1,0 +1,93 @@
+import type { Position, Quote, Trade } from './types.js'
+
+// 份额保留六位，净值保留八位。两者相乘后除以 10^12 即得到以分为单位的金额。
+const amountDivisor = 1_000_000_000_000n
+
+// 将带小数的数值转换为指定精度的整数刻度。
+function scaledInteger(value: number, decimals: number): bigint {
+    return BigInt(value.toFixed(decimals).replace('.', ''))
+}
+
+// 两个非负整数相除，恰好半分时向上取整。
+function roundedRatio(numerator: bigint, denominator: bigint): bigint {
+    return (2n * numerator + denominator) / (2n * denominator)
+}
+
+// 计算份额乘以净值后的分金额。
+function marketValueInCents(units: bigint, nav: number): bigint {
+    return roundedRatio(units * scaledInteger(nav, 8), amountDivisor)
+}
+
+/**
+ * 计算交易的实付或实收金额。
+ *
+ * @param trade 交易记录
+ * @returns 以分为单位的金额
+ */
+export function cashAmountInCents(trade: Trade): bigint {
+    const amount = marketValueInCents(scaledInteger(trade.shares, 6), trade.nav)
+    const fee = scaledInteger(trade.fee, 2)
+    return trade.type === 'buy' ? amount + fee : amount - fee
+}
+
+/**
+ * 根据交易和最近净值计算基金持仓。
+ *
+ * @remarks 采用加权平均成本，手工交易净值仅作为本账本估值回退。
+ * @param trades 同一基金的交易记录
+ * @param quote 最近确认净值，不存在时使用最近一笔交易净值
+ * @returns 当前持仓与已实现盈亏
+ */
+export function calculatePosition(trades: Trade[], quote: Quote | null): Position {
+    if (trades.length === 0) {
+        throw new Error('至少需要一笔交易才能计算持仓')
+    }
+
+    const orderedTrades = [...trades].sort((left, right) => {
+        const dateOrder = left.date.localeCompare(right.date)
+        return dateOrder === 0 ? left.createdAt.localeCompare(right.createdAt) : dateOrder
+    })
+
+    const firstTrade = orderedTrades[0]
+    let units = 0n
+    let costCents = 0n
+    let realizedCents = 0n
+
+    for (const trade of orderedTrades) {
+        const tradeUnits = scaledInteger(trade.shares, 6)
+        const cashCents = cashAmountInCents(trade)
+        if (trade.type === 'buy') {
+            units += tradeUnits
+            costCents += cashCents
+            continue
+        }
+
+        if (tradeUnits > units) {
+            throw new Error(`卖出份额超过可用份额，基金代码 ${trade.fundCode}`)
+        }
+
+        const soldCostCents = roundedRatio(costCents * tradeUnits, units)
+        units -= tradeUnits
+        costCents -= soldCostCents
+        realizedCents += cashCents - soldCostCents
+    }
+
+    const latestTrade = orderedTrades[orderedTrades.length - 1]
+    const nav = quote?.nav ?? latestTrade.nav
+    const navDate = quote?.navDate ?? latestTrade.date
+    const navSource = quote ? 'confirmed' : 'trade'
+    const valueCents = marketValueInCents(units, nav)
+
+    return {
+        fundCode: firstTrade.fundCode,
+        fundName: latestTrade.fundName,
+        shares: Number(units) / 1_000_000,
+        cost: Number(costCents) / 100,
+        nav,
+        navDate,
+        value: Number(valueCents) / 100,
+        holdingProfit: Number(valueCents - costCents) / 100,
+        realizedProfit: Number(realizedCents) / 100,
+        navSource
+    }
+}

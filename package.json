@@ -1,0 +1,14 @@
+{
+    "name": "fundmanager",
+    "private": true,
+    "packageManager": "pnpm@12.28.0",
+    "scripts": {
+        "dev": "pnpm --parallel --filter web --filter backend run dev",
+        "build": "pnpm --filter web build && pnpm --filter backend build:ts",
+        "lint": "pnpm --filter web lint",
+        "test": "pnpm --filter backend build:ts && pnpm --filter backend typecheck:test && vitest run"
+    },
+    "devDependencies": {
+        "vitest": "5.1.2"
+    }
+}

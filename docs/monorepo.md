@@ -1,0 +1,56 @@
+# Monorepo 初始化
+
+## 目录与技术栈
+
+| 路径 | 用途 |
+| --- | --- |
+| `apps/web` | Vite 官方 `react-ts` 模板，包含 React、TypeScript、Tailwind CSS 和 shadcn/ui。UI 组件位于 `src/components/ui/`。 |
+| `apps/backend` | Fastify 后端、账本接口、持仓计算和进程内测试。 |
+| `databases/` | SQLite 建表及迁移 SQL。 |
+| `pnpm-workspace.yaml` | 注册 `apps/*` 工作区。依赖版本统一记录在根目录 `pnpm-lock.yaml`。 |
+| `docs/` | 功能需求、原型和开发记录。 |
+
+初始化使用 Node.js 24 和 pnpm 12.28.0。直接依赖按 npm 官方仓库的稳定版 `latest` 安装。Vite 8.4.2 在初始化时发布未满一天，工作区对这一确切版本设置了发布时间例外，其他依赖使用 pnpm 默认策略。
+
+## 本地命令
+
+在项目根目录运行以下命令安装、构建并验证工作区。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm lint
+pnpm test
+```
+
+前后端 TypeScript 测试统一使用 Vitest。后端通过 Fastify 的 `inject()` 在进程内执行 HTTP 请求，以独立的 SQLite 内存库覆盖交易录入、持仓汇总及资产详情。Web 测试覆盖可以独立执行的界面业务逻辑。
+
+在仓库根目录的同一个 PowerShell 中，先完成下方的本地账本配置，再运行一条命令，并行启动 Vite 前端和 Fastify 后端。
+
+```sh
+pnpm dev
+```
+
+打开 Vite 在终端打印的本地地址，输入配置的访问令牌即可连接账本。两个服务的日志显示在同一终端，按 Ctrl+C 停止。
+
+## 本地账本配置
+
+首批使用 Node.js 24 内置的 SQLite 驱动。个人开发环境由后端把一个访问令牌绑定到一个用户。Web 请求携带 Bearer 令牌，后端从服务端配置确定账本归属。Web 与后端通过 `/api` 通信。
+
+在启动后端的 PowerShell 中设置以下环境变量。示例将数据库文件放在仓库根目录，路径使用绝对路径，便于从工作区的不同目录启动。
+
+```powershell
+$env:FUND_LEDGER_DB_PATH = Join-Path (Get-Location).Path 'fundmanager.sqlite'
+$env:FUND_LEDGER_USER_ID = 'local-owner'
+$tokenBytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($tokenBytes)
+$rng.Dispose()
+$env:FUND_LEDGER_TOKEN = [Convert]::ToBase64String($tokenBytes)
+```
+
+首次连接 Web 时使用该令牌。若要跨终端重启后继续使用同一个账本，请保留数据库文件并沿用同一个用户 ID。令牌可单独轮换。测试使用独立的内存数据库。
+
+### 后续 PostgreSQL 迁移
+
+SQLite 用于当前本机开发，后续计划采用 PostgreSQL 和 `pg`。迁移时需提供 PostgreSQL 专用建表 SQL，迁入账本、交易和净值并保留记录 ID 与交易顺序，再用相同样例核对迁移前后的份额、成本和盈亏。并发赎回和重复提交需在 PostgreSQL 上复测。Web 沿用相同的业务接口。
