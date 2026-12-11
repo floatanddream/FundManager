@@ -11,11 +11,11 @@
     "test": "pnpm run build:ts && pnpm run typecheck:test && vitest run --config ../../vitest.config.ts apps/backend/test",
     "typecheck:test": "tsc -p test/tsconfig.json --noEmit",
     "clean": "node -e \"require('fs').rmSync('dist', {recursive: true, force: true})\"",
-    "start": "pnpm run build:ts && fastify start -l info dist/app.js",
+    "start": "pnpm run build:ts && fastify start --port 3001 -l info dist/app.js",
     "build:ts": "tsc",
     "watch:ts": "tsc -w",
     "dev": "pnpm run build:ts && concurrently -k -p \"[{name}]\" -n \"TypeScript,App\" -c \"yellow.bold,cyan.bold\" \"pnpm run watch:ts\" \"pnpm run dev:start\"",
-    "dev:start": "node --env-file-if-exists=.env ./node_modules/fastify-cli/cli.js start --ignore-watch=.ts$ -w -l info -P dist/app.js"
+    "dev:start": "node --env-file-if-exists=.env ./node_modules/fastify-cli/cli.js start --port 3001 --ignore-watch=.ts$ -w -l info -P dist/app.js"
   },
   "keywords": [],
   "author": "",
