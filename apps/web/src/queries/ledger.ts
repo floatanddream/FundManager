@@ -6,6 +6,7 @@ import {
     createTradeOrder,
     getAssets,
     getPosition,
+    getProfitHistory,
     getTrades,
     getTradeOrders,
     settleTradeOrder,
@@ -72,6 +73,13 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
         enabled: fundCode !== null,
         refetchInterval: 5 * 60_000,
     })
+    const profitHistory = useQuery({
+        queryKey: ['ledger', session.id, 'profit-history', fundCode],
+        queryFn: ({ signal }) => getProfitHistory(session.token, fundCode ?? '', undefined, signal),
+        enabled: fundCode !== null,
+        staleTime: Infinity,
+        refetchInterval: 5 * 60_000,
+    })
 
     function refresh() {
         return client.invalidateQueries({ queryKey: ['ledger', session.id] })
@@ -118,5 +126,5 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
             || cancelTradeOrderMutation.isPending || settleTradeOrderMutation.isPending,
     }
 
-    return { assets, trades, tradeOrders, position, refresh, tradeMutation, orderActions }
+    return { assets, trades, tradeOrders, position, profitHistory, refresh, tradeMutation, orderActions }
 }

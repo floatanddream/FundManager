@@ -17,6 +17,9 @@ const emptyAssets: AssetSummaryResponse = {
     totalCost: 0,
     holdingProfit: 0,
     realizedProfit: 0,
+    dailyProfit: null,
+    profitDate: null,
+    updatedCount: 0,
 }
 
 /** 先验证账本连接并预载初始数据，再渲染可访问账本的页面。 */
@@ -41,7 +44,7 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
     const route = useRoute()
     const client = useQueryClient()
     const setSession = useSession((state) => state.setSession)
-    const { assets, trades, tradeOrders, position, refresh, tradeMutation, orderActions } = useLedger(
+    const { assets, trades, tradeOrders, position, profitHistory, refresh, tradeMutation, orderActions } = useLedger(
         session, route.page === 'position' ? route.fundCode : null,
     )
     const assetData = assets.data ?? emptyAssets
@@ -50,6 +53,7 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
         ? position.data?.position ?? assetData.positions.find((item) => item.fundCode === route.fundCode)
         : undefined
     const refreshing = assets.isFetching || trades.isFetching || tradeOrders.isFetching || position.isFetching
+        || profitHistory.isFetching
     const loading = assets.isPending || trades.isPending || tradeOrders.isPending
     const error = (assets.error ?? trades.error ?? tradeOrders.error ?? position.error)?.message
     const recordTrade: RecordTrade = async (trade, idempotencyKey) => {
@@ -85,6 +89,9 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
             {route.page === 'position' ? (
                 <PositionPage
                     detail={position.data ?? null}
+                    profitHistory={profitHistory.data ?? null}
+                    profitHistoryLoading={profitHistory.isPending}
+                    profitHistoryError={profitHistory.error?.message}
                     position={currentPosition}
                     loading={position.isPending}
                     onOpenLedger={() => navigate({ page: 'ledger' })}

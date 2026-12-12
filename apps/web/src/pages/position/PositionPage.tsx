@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BadgeCheck, BookOpenText, Clock3 } from 'lucide-react'
-import type { PositionDetailResponse, PositionResponse, TradeOrderResponse } from '@fundmanager/contracts'
+import type { PositionDetailResponse, PositionResponse, ProfitHistoryResponse, TradeOrderResponse } from '@fundmanager/contracts'
 import type { RecordTrade } from '@/components/TradeForm'
 import { PositionTradeDialog } from './PositionTradeDialog'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { TradeRecordCells } from '@/components/TradeRecordCells'
 import { TradeOrders, type ConfirmOrder, type CreateOrder, type UpdateOrder } from '@/components/trade-orders'
 import { TradeActions } from '@/components/TradeActions'
 import { ReconciliationDialog } from '@/pages/position/ReconciliationDialog'
+import { PositionProfitHistory } from '@/pages/position/PositionProfitHistory'
 import { LedgerFilters } from '@/components/LedgerFilters'
 import { emptyLedgerFilters, filterTrades, tradeStatuses, tradeStatusLabel, type LedgerFilterState } from '@/lib/ledger-filters'
 import {
@@ -29,6 +30,9 @@ const estimateTime = new Intl.DateTimeFormat('zh-CN', {
 /** 组合当前基金的持仓汇总、交易历史与固定基金的录入入口。 */
 export function PositionPage({
     detail,
+    profitHistory,
+    profitHistoryLoading,
+    profitHistoryError,
     position,
     loading,
     onOpenLedger,
@@ -42,6 +46,9 @@ export function PositionPage({
     orderSubmitting,
 }: {
     detail: PositionDetailResponse | null
+    profitHistory: ProfitHistoryResponse | null
+    profitHistoryLoading: boolean
+    profitHistoryError: string | undefined
     position: PositionResponse | undefined
     loading: boolean
     onOpenLedger: () => void
@@ -110,7 +117,17 @@ export function PositionPage({
                     <div><span>持有份额</span><strong>{formatQuantity(activePosition.shares)}</strong></div>
                     <div><span>可用份额</span><strong>{formatQuantity(activePosition.availableShares)}</strong></div>
                     <div><span>持仓成本</span><strong>{formatMoney(activePosition.cost)}</strong></div>
+                    <div>
+                        <span>单位成本</span>
+                        <strong>{activePosition.unitCost === null ? '--' : unitPrice.format(activePosition.unitCost)}</strong>
+                    </div>
                     <div><span>单位净值</span><strong>{unitPrice.format(activePosition.nav)}</strong></div>
+                    <div>
+                        <span>最近确认日收益{activePosition.profitDate ? ` · ${formatDate(activePosition.profitDate)}` : ''}</span>
+                        <strong className={activePosition.dailyProfit === null ? '' : profitClass(activePosition.dailyProfit)}>
+                            {activePosition.dailyProfit === null ? '--' : formatProfit(activePosition.dailyProfit)}
+                        </strong>
+                    </div>
                     <div>
                         <span>持有盈亏</span>
                         <strong className={profitClass(activePosition.holdingProfit)}>{formatProfit(activePosition.holdingProfit)}</strong>
@@ -118,7 +135,7 @@ export function PositionPage({
                     <div>
                         <span>持有收益率</span>
                         <strong className={profitClass(activePosition.holdingProfit)}>
-                            {holdingYield > 0 ? '+' : ''}{percentage.format(holdingYield)}%
+                            {activePosition.cost === 0 ? '--' : `${holdingYield > 0 ? '+' : ''}${percentage.format(holdingYield)}%`}
                         </strong>
                     </div>
                     <div>
@@ -209,11 +226,19 @@ export function PositionPage({
                 <CardContent>
                     <div className="chart-empty">
                         <div className="chart-empty-mark"><Clock3 aria-hidden="true" /></div>
-                        <strong>历史盈亏走势尚未接入</strong>
-                        <span>当前 API 提供最新持仓和交易记录，历史每日净值与持仓快照接入后即可生成走势。</span>
+                        <strong>累计盈亏曲线将在后续接入</strong>
+                        <span>每日确认净值和累计盈亏已可在下方明细中查看。</span>
                     </div>
                 </CardContent>
             </Card>
+
+            <PositionProfitHistory
+                key={activePosition.fundCode}
+                history={profitHistory}
+                trades={detail?.trades ?? []}
+                loading={profitHistoryLoading}
+                error={profitHistoryError}
+            />
 
             <Card className="panel-card position-trades-card">
                 <CardHeader className="panel-header">

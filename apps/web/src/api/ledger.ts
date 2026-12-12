@@ -4,6 +4,8 @@ import type {
     CreateTradeOrderRequest,
     CreateTradeRequest,
     PositionDetailResponse,
+    ProfitHistoryQuery,
+    ProfitHistoryResponse,
     TradeListItem,
     TradeOrderResponse,
     TradeResponse
@@ -23,6 +25,25 @@ export function getTrades(token: string, signal?: AbortSignal) {
 /** 获取单只基金的账本持仓及关联交易，基金代码作为路径参数编码。 */
 export function getPosition(token: string, fundCode: string, signal?: AbortSignal) {
     return requestJson<PositionDetailResponse>(`/api/assets/${encodeURIComponent(fundCode)}`, token, { signal })
+}
+
+/** 查询基金的逐日收益明细，可按净值日期范围缩小结果。 */
+export function getProfitHistory(
+    token: string,
+    fundCode: string,
+    range?: ProfitHistoryQuery,
+    signal?: AbortSignal
+) {
+    const query = new URLSearchParams()
+    if (range?.startDate) query.set('startDate', range.startDate)
+    if (range?.endDate) query.set('endDate', range.endDate)
+    const search = query.toString()
+    const suffix = search ? `?${search}` : ''
+    return requestJson<ProfitHistoryResponse>(
+        `/api/assets/${encodeURIComponent(fundCode)}/history${suffix}`,
+        token,
+        { signal }
+    )
 }
 
 /** 提交已确认交易。原样重试时调用方须沿用同一个幂等键。 */

@@ -88,6 +88,15 @@ export function AssetsPage({ assets, trades, loading }: {
                     icon={ArrowUpRight}
                     valueClass={profitClass(assets.holdingProfit + assets.realizedProfit)}
                 />
+                <MetricCard
+                    label="最近确认日收益"
+                    value={assets.dailyProfit === null ? '--' : formatProfit(assets.dailyProfit)}
+                    detail={assets.profitDate
+                        ? `${formatDate(assets.profitDate)} · 已更新 ${assets.updatedCount}/${assets.positions.length} 只`
+                        : '暂无确认收益'}
+                    icon={Clock3}
+                    valueClass={assets.dailyProfit === null ? '' : profitClass(assets.dailyProfit)}
+                />
             </div>
             {estimatedPositionCount > 0 ? (
                 <div className="notice notice-estimate">
@@ -130,6 +139,7 @@ export function AssetsPage({ assets, trades, loading }: {
                                         <TableHead>基金</TableHead>
                                         <TableHead className="numeric-cell">市值</TableHead>
                                         <TableHead className="numeric-cell">持有盈亏</TableHead>
+                                        <TableHead className="numeric-cell">最近确认日收益</TableHead>
                                         <TableHead className="numeric-cell">收益率</TableHead>
                                         <TableHead><span className="visually-hidden">打开</span></TableHead>
                                     </TableRow>
@@ -139,6 +149,9 @@ export function AssetsPage({ assets, trades, loading }: {
                                         const yieldRate = position.cost === 0
                                             ? 0
                                             : position.holdingProfit / position.cost * 100
+                                        const hasLatestDailyProfit = position.profitDate !== null
+                                            && position.profitDate === assets.profitDate
+                                            && position.dailyProfit !== null
                                         const openPosition = () => changeRoute({
                                             page: 'position',
                                             fundCode: position.fundCode,
@@ -174,6 +187,17 @@ export function AssetsPage({ assets, trades, loading }: {
                                                     className={`numeric-cell ${profitClass(position.holdingProfit)}`}
                                                 >
                                                     {formatProfit(position.holdingProfit)}
+                                                </TableCell>
+                                                <TableCell
+                                                    className={`numeric-cell ${hasLatestDailyProfit
+                                                        ? profitClass(position.dailyProfit ?? 0) : ''}`}
+                                                >
+                                                    {hasLatestDailyProfit ? (
+                                                        <span className="daily-profit-cell">
+                                                            <strong>{formatProfit(position.dailyProfit ?? 0)}</strong>
+                                                            <small>{formatDate(position.profitDate ?? '')}</small>
+                                                        </span>
+                                                    ) : <span className="text-muted-foreground">待更新</span>}
                                                 </TableCell>
                                                 <TableCell
                                                     className={`numeric-cell ${profitClass(position.holdingProfit)}`}
