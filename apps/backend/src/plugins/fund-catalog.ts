@@ -37,7 +37,7 @@ interface FundCatalog {
     available: boolean;    //目录是否在缓存有效期内(必填)
 }
 
-/** 基金目录按进程缓存，并合并同时触发的目录刷新请求。 */
+/** 优先从本地市场目录读取，尚未入库时合并短期内的上游查询。 */
 export default fp(async (fastify) => {
     let names = new Map<string, string>()
     let expiresAt = 0
@@ -45,6 +45,10 @@ export default fp(async (fastify) => {
     let pending: Promise<void> | undefined
 
     fastify.decorate('getFundCatalog', async () => {
+        const localNames = fastify.catalogStore?.getNames()
+        if (localNames?.size) {
+            return { names: localNames, available: true }
+        }
         if (Date.now() >= expiresAt && Date.now() >= retryAfter) {
             pending ??= fetchCatalog().then((catalog) => {
                 names = catalog

@@ -4,6 +4,8 @@ import { DatabaseSync } from 'node:sqlite'
 import fp from 'fastify-plugin'
 import { createSqliteLedgerStore } from '../ledger/sqlite-store.js'
 import type { LedgerStore } from '../ledger/store.js'
+import { createCatalogStore } from '../funds/catalog-store.js'
+import type { CatalogStore } from '../funds/catalog-types.js'
 
 const migrationNames = [
     '001_initial.sql',
@@ -12,7 +14,8 @@ const migrationNames = [
     '004_trade_orders.sql',
     '005_trade_revisions.sql',
     '006_fund_industry_allocations.sql',
-    '007_portfolio.sql'
+    '007_portfolio.sql',
+    '008_fund_catalog.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -21,6 +24,7 @@ export default fp(async (fastify) => {
 
     if (!databasePath) {
         fastify.decorate('ledgerStore', null)
+        fastify.decorate('catalogStore', null)
         return
     }
 
@@ -55,6 +59,7 @@ export default fp(async (fastify) => {
     }
 
     fastify.decorate('ledgerStore', createSqliteLedgerStore(database))
+    fastify.decorate('catalogStore', createCatalogStore(database))
     fastify.addHook('onClose', async () => database.close())
 })
 
@@ -82,5 +87,7 @@ function hasTradeColumn(database: DatabaseSync, name: string): boolean {
 declare module 'fastify' {
     interface FastifyInstance {
         ledgerStore: LedgerStore | null;    //账本存储实例，未配置时为空(必填，可为空)
+
+        catalogStore: CatalogStore | null;    //公共基金目录存储实例，未配置时为空(必填，可为空)
     }
 }
