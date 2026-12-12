@@ -1,6 +1,10 @@
 import { useState } from 'react'
 import { BadgeCheck, BookOpenText, Clock3 } from 'lucide-react'
-import type { PositionDetailResponse, PositionResponse, ProfitHistoryResponse, TradeOrderResponse } from '@fundmanager/contracts'
+import type {
+    PositionDetailResponse, PositionResponse, ProfitHistoryResponse,
+    TradeOrderResponse,
+} from '@fundmanager/contracts'
+import type { LedgerSession } from '@/stores/session'
 import type { RecordTrade } from '@/components/TradeForm'
 import { PositionTradeDialog } from './PositionTradeDialog'
 import { Button } from '@/components/ui/button'
@@ -11,6 +15,9 @@ import { TradeRecordCells } from '@/components/TradeRecordCells'
 import { TradeOrders, type ConfirmOrder, type CreateOrder, type UpdateOrder } from '@/components/trade-orders'
 import { TradeActions } from '@/components/TradeActions'
 import { ReconciliationDialog } from '@/pages/position/ReconciliationDialog'
+import { PositionProfitTrend } from './PositionProfitTrend'
+import { FundPerformance } from './FundPerformance'
+import { IntradayHistory } from './IntradayHistory'
 import { PositionProfitHistory } from '@/pages/position/PositionProfitHistory'
 import { LedgerFilters } from '@/components/LedgerFilters'
 import { emptyLedgerFilters, filterTrades, tradeStatuses, tradeStatusLabel, type LedgerFilterState } from '@/lib/ledger-filters'
@@ -18,14 +25,9 @@ import {
     displayedFundName, formatDate, formatMoney, formatProfit, formatQuantity, percentage, profitClass, unitPrice,
 } from '@/lib/format'
 
-const estimateTime = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-})
+
+
+const views = ['个人盈亏', '基金走势', '盘中估值'] as const
 
 /** 组合当前基金的持仓汇总、交易历史与固定基金的录入入口。 */
 export function PositionPage({
@@ -33,6 +35,8 @@ export function PositionPage({
     profitHistory,
     profitHistoryLoading,
     profitHistoryError,
+    session,
+    fundCode,
     position,
     loading,
     onOpenLedger,
@@ -49,6 +53,8 @@ export function PositionPage({
     profitHistory: ProfitHistoryResponse | null
     profitHistoryLoading: boolean
     profitHistoryError: string | undefined
+    session: LedgerSession
+    fundCode: string
     position: PositionResponse | undefined
     loading: boolean
     onOpenLedger: () => void
@@ -62,6 +68,8 @@ export function PositionPage({
     orderSubmitting: boolean
 }) {
     const [filters, setFilters] = useState<LedgerFilterState>(emptyLedgerFilters)
+    const [selectedHistoryDate, setSelectedHistoryDate] = useState<string | null>(null)
+    const [view, setView] = useState<typeof views[number]>('个人盈亏')
     const activePosition = detail?.position ?? position
 
     if (loading) {
@@ -79,7 +87,6 @@ export function PositionPage({
     const holdingYield = activePosition.cost === 0
         ? 0
         : activePosition.holdingProfit / activePosition.cost * 100
-    const estimate = detail?.intradayEstimate
     const statuses = tradeStatuses(tradeOrders)
     const filteredTrades = filterTrades(detail?.trades ?? [], filters, statuses)
 
@@ -153,42 +160,19 @@ export function PositionPage({
                 </div>
             </Card>
 
-            {activePosition.shares > 0 && detail && (
-                <Card className="panel-card">
-                    <CardHeader className="panel-header">
-                        <CardTitle>盘中估值</CardTitle>
-                        {estimate && (
-                            <p><time dateTime={estimate.estimatedAt}>{estimateTime.format(new Date(estimate.estimatedAt))}</time> 北京时间</p>
-                        )}
-                    </CardHeader>
-                    <CardContent>
-                        {estimate ? (
-                            <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
-                                <div>
-                                    <dt className="text-muted-foreground">估算净值</dt>
-                                    <dd className="mt-1 font-semibold">{unitPrice.format(estimate.nav)}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-muted-foreground">预估涨跌</dt>
-                                    <dd className={`mt-1 font-semibold ${profitClass(estimate.changePercent)}`}>
-                                        {estimate.changePercent > 0 ? '+' : ''}{percentage.format(estimate.changePercent)}%
-                                    </dd>
-                                </div>
-                                <div>
-                                    <dt className="text-muted-foreground">预估市值</dt>
-                                    <dd className="mt-1 font-semibold">{formatMoney(estimate.value)}</dd>
-                                </div>
-                                <div>
-                                    <dt className="text-muted-foreground">预估持有盈亏</dt>
-                                    <dd className={`mt-1 font-semibold ${profitClass(estimate.holdingProfit)}`}>
-                                        {formatProfit(estimate.holdingProfit)}
-                                    </dd>
-                                </div>
-                            </dl>
-                        ) : <p className="text-sm text-muted-foreground">暂无盘中估值</p>}
-                    </CardContent>
-                </Card>
-            )}
+            <section aria-label="走势" className="grid min-w-0 gap-3">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="切换走势">
+                    {views.map((name) => (
+                        <Button key={name} variant={view === name ? 'default' : 'outline'} aria-pressed={view === name}
+                            onClick={() => setView(name)}>{name}</Button>
+                    ))}
+                </div>
+                {view === '个人盈亏' && (
+                    <PositionProfitTrend session={session} fundCode={fundCode} onSelectDate={setSelectedHistoryDate} />
+                )}
+                {view === '基金走势' && <FundPerformance session={session} fundCode={fundCode} />}
+                {view === '盘中估值' && <IntradayHistory session={session} fundCode={fundCode} estimate={detail?.intradayEstimate} />}
+            </section>
 
             <LedgerFilters value={filters} onChange={setFilters} showFund={false} />
             <TradeOrders
@@ -209,35 +193,14 @@ export function PositionPage({
                 onSettle={onSettleOrder}
             />
 
-            <Card className="panel-card detail-history-card">
-                <CardHeader className="panel-header">
-                    <div>
-                        <CardTitle>累计盈亏走势</CardTitle>
-                        <p>当前持仓的个人收益变化</p>
-                    </div>
-                    <div className="period-options" aria-label="收益区间">
-                        {['今日', '近1周', '近1月', '近3月', '持有以来'].map((period, index) => (
-                            <button type="button" className={index === 4 ? 'selected' : ''} key={period} disabled={index !== 4}>
-                                {period}
-                            </button>
-                        ))}
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    <div className="chart-empty">
-                        <div className="chart-empty-mark"><Clock3 aria-hidden="true" /></div>
-                        <strong>累计盈亏曲线将在后续接入</strong>
-                        <span>每日确认净值和累计盈亏已可在下方明细中查看。</span>
-                    </div>
-                </CardContent>
-            </Card>
-
             <PositionProfitHistory
                 key={activePosition.fundCode}
                 history={profitHistory}
                 trades={detail?.trades ?? []}
                 loading={profitHistoryLoading}
                 error={profitHistoryError}
+                expandedDate={selectedHistoryDate}
+                setExpandedDate={setSelectedHistoryDate}
             />
 
             <Card className="panel-card position-trades-card">

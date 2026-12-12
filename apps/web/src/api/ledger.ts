@@ -3,9 +3,14 @@ import type {
     ConfirmTradeOrderRequest,
     CreateTradeOrderRequest,
     CreateTradeRequest,
+    FundPerformanceQuery,
+    FundPerformanceResponse,
+    IntradayHistoryResponse,
     PositionDetailResponse,
     ProfitHistoryQuery,
     ProfitHistoryResponse,
+    ProfitTrendQuery,
+    ProfitTrendResponse,
     TradeListItem,
     TradeOrderResponse,
     TradeResponse
@@ -43,6 +48,46 @@ export function getProfitHistory(
         `/api/assets/${encodeURIComponent(fundCode)}/history${suffix}`,
         token,
         { signal }
+    )
+}
+
+/** 查询基金盈亏走势，按区间和数据粒度返回图表点。 */
+export function getProfitTrend(
+    token: string,
+    fundCode: string,
+    query: ProfitTrendQuery,
+    signal?: AbortSignal
+) {
+    const params = trendParams(query)
+    return requestJson<ProfitTrendResponse>(
+        `/api/assets/${encodeURIComponent(fundCode)}/trend?${params.toString()}`,
+        token,
+        { signal }
+    )
+}
+
+// 切换回预设区间后不再发送之前选择的日期。
+function trendParams(query: ProfitTrendQuery | FundPerformanceQuery) {
+    const params = new URLSearchParams({ period: query.period, interval: query.interval })
+    if (query.period === 'custom' && query.startDate && query.endDate) {
+        params.set('startDate', query.startDate)
+        params.set('endDate', query.endDate)
+    }
+    return params
+}
+
+/** 查询基金公开净值，不受当前账本建仓日期限制。 */
+export function getFundPerformance(token: string, fundCode: string, query: FundPerformanceQuery, signal?: AbortSignal) {
+    return requestJson<FundPerformanceResponse>(
+        `/api/funds/${encodeURIComponent(fundCode)}/performance?${trendParams(query)}`, token, { signal },
+    )
+}
+
+/** 日期留空时由后端按北京时间选择交易日。 */
+export function getIntradayHistory(token: string, fundCode: string, date?: string, signal?: AbortSignal) {
+    const suffix = date ? '?' + new URLSearchParams({ date }) : ''
+    return requestJson<IntradayHistoryResponse>(
+        `/api/assets/${encodeURIComponent(fundCode)}/intraday${suffix}`, token, { signal },
     )
 }
 

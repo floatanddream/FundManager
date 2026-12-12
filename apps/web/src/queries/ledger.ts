@@ -5,13 +5,18 @@ import {
     createTrade,
     createTradeOrder,
     getAssets,
+    getFundPerformance,
+    getIntradayHistory,
     getPosition,
     getProfitHistory,
+    getProfitTrend,
     getTrades,
     getTradeOrders,
     settleTradeOrder,
 } from '@/api/ledger'
-import type { ConfirmTradeOrderRequest, CreateTradeOrderRequest, CreateTradeRequest } from '@fundmanager/contracts'
+import type {
+    ConfirmTradeOrderRequest, CreateTradeOrderRequest, CreateTradeRequest, FundPerformanceQuery, ProfitTrendQuery,
+} from '@fundmanager/contracts'
 import type { LedgerSession } from '@/stores/session'
 import type { ApiFailure } from '@/api/client'
 
@@ -127,4 +132,31 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
     }
 
     return { assets, trades, tradeOrders, position, profitHistory, refresh, tradeMutation, orderActions }
+}
+
+/** 将走势缓存限定到当前账本、基金和时间范围，交易变更时随账本一起刷新。 */
+export function useProfitTrend(session: LedgerSession, fundCode: string, query: ProfitTrendQuery) {
+    return useQuery({
+        queryKey: ['ledger', session.id, 'profit-trend', fundCode, query],
+        queryFn: ({ signal }) => getProfitTrend(session.token, fundCode, query, signal),
+        refetchInterval: query.period === 'today' ? 60_000 : 5 * 60_000,
+    })
+}
+
+/** 基金历史按区间和粒度缓存，避免切换指标时重新采集。 */
+export function useFundPerformance(session: LedgerSession, fundCode: string, query: FundPerformanceQuery) {
+    return useQuery({
+        queryKey: ['ledger', session.id, 'fund-performance', fundCode, query],
+        queryFn: ({ signal }) => getFundPerformance(session.token, fundCode, query, signal),
+        staleTime: 5 * 60_000,
+    })
+}
+
+/** 自动选择的交易日随日历变化，保留刷新以跟进当日采集。 */
+export function useIntradayHistory(session: LedgerSession, fundCode: string, date?: string) {
+    return useQuery({
+        queryKey: ['ledger', session.id, 'intraday-history', fundCode, date],
+        queryFn: ({ signal }) => getIntradayHistory(session.token, fundCode, date, signal),
+        refetchInterval: 5 * 60_000,
+    })
 }

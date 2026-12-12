@@ -85,3 +85,8 @@ export function tradeTypeLabel(type: TradeType) {
     }
     return labels[type]
 }
+
+/** 北京时间作为查询日期上限，避免境外浏览器按本地时间选择未来日期。 */
+export function beijingToday() {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+}

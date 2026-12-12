@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { ProfitHistoryResponse, ProfitHistoryRow, TradeListItem } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,6 +14,8 @@ export function PositionProfitHistory({
     trades,
     loading,
     error,
+    expandedDate,
+    setExpandedDate,
 }: {
     history: ProfitHistoryResponse | null
 
@@ -22,11 +24,21 @@ export function PositionProfitHistory({
     loading: boolean
 
     error: string | undefined
+
+    expandedDate: string | null
+
+    setExpandedDate: (date: string | null) => void
 }) {
     const [visibleCount, setVisibleCount] = useState(pageSize)
-    const [expandedDate, setExpandedDate] = useState<string | null>(null)
     const rows = history?.rows ?? []
     const visibleRows = rows.slice(-visibleCount).reverse()
+    // 图中可能选中多年前的日期，只附加这一行，避免一次渲染几千条明细。
+    const selected = expandedDate ? rows.find((row) => row.date === expandedDate) : undefined
+    if (selected && !visibleRows.includes(selected)) visibleRows.push(selected)
+
+    useEffect(() => {
+        if (selected) document.getElementById(`profit-history-${selected.date}`)?.scrollIntoView({ block: 'center' })
+    }, [selected])
 
     return (
         <Card className="panel-card position-history-card">
@@ -68,7 +80,7 @@ export function PositionProfitHistory({
                             <TableBody>
                                 {visibleRows.map((row) => (
                                     <Fragment key={row.date}>
-                                        <TableRow>
+                                        <TableRow id={`profit-history-${row.date}`}>
                                             <TableCell>
                                                 <Button
                                                     variant="ghost"

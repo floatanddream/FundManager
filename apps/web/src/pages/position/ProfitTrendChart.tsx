@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from 'react'
+import { init, use as echartsUse, type EChartsCoreOption } from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import {
+    AxisPointerComponent, GridComponent, MarkLineComponent, TooltipComponent, VisualMapComponent,
+    type TooltipComponentOption,
+} from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { FundNavPoint, IntradayHistoryPoint, ProfitTrendPoint, TrendInterval } from '@fundmanager/contracts'
+import { formatDate, formatMoney, formatProfit, formatQuantity, unitPrice } from '@/lib/format'
+
+echartsUse([
+    LineChart, GridComponent, TooltipComponent, AxisPointerComponent, MarkLineComponent,
+    VisualMapComponent, CanvasRenderer,
+])
+
+const clock = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+type Point = FundNavPoint | IntradayHistoryPoint | ProfitTrendPoint
+type Metric = 'money' | 'nav' | 'cumulativeNav' | 'changePercent'
+
+/** 使用各视图的实际日期与量纲绘图，只有已确认个人收益点关联账本明细。 */
+export default function ProfitTrendChart({ points, interval, metric, onSelectDate }: {
+    points: Point[]
+
+    interval: TrendInterval
+
+    metric: Metric
+
+    onSelectDate?: (date: string) => void
+}) {
+    const chartRef = useRef<HTMLDivElement>(null)
+    const [darkScheme, setDarkScheme] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
+    useEffect(() => {
+        const media = window.matchMedia('(prefers-color-scheme: dark)')
+        const updateScheme = (event: MediaQueryListEvent) => setDarkScheme(event.matches)
+        media.addEventListener('change', updateScheme)
+        return () => media.removeEventListener('change', updateScheme)
+    }, [])
+
+    useEffect(() => {
+        const element = chartRef.current
+        if (!element) return
+        const chart = init(element)
+        const daily = points.every((point) => 'estimatedAt' in point && point.estimatedAt && point.dailyProfit !== null)
+        const values = points.map((point) => {
+            if ('totalProfit' in point) return daily ? point.dailyProfit : point.totalProfit
+            if ('estimatedAt' in point) return point.changePercent
+            return metric === 'cumulativeNav' ? point.cumulativeNav : point.nav
+        })
+        chart.setOption(buildChartOption(points, values, interval, darkScheme, metric))
+        const handleClick = (event: { offsetX: number; offsetY: number }) => {
+            if (!onSelectDate || !chart.containPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY])) return
+            const index = Math.round(Number(chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX)))
+            const point = points[index]
+            if (point && 'date' in point && !('estimatedAt' in point && point.estimatedAt)) onSelectDate(point.date)
+        }
+        chart.getZr().on('click', handleClick)
+        const resize = new ResizeObserver(() => chart.resize())
+        resize.observe(element)
+        return () => {
+            resize.disconnect()
+            chart.getZr().off('click', handleClick)
+            chart.dispose()
+        }
+    }, [points, interval, metric, onSelectDate, darkScheme])
+
+    return (
+        <div
+            ref={chartRef}
+            className="profit-trend-chart"
+            role="img"
+            aria-label={{ money: '个人盈亏走势', nav: '单位净值走势', cumulativeNav: '累计净值走势', changePercent: '盘中涨跌幅' }[metric]}
+        />
+    )
+}
+
+function buildChartOption(
+    chartPoints: Point[], values: (number | null)[], trendInterval: TrendInterval, dark: boolean, metric: Metric
+): EChartsCoreOption {
+    const isPrice = metric === 'nav' || metric === 'cumulativeNav'
+    const axisText = (value: number) => isPrice ? unitPrice.format(value)
+        : metric === 'money' ? formatMoney(value) : `${formatProfit(value)}%`
+    const colorScheme = dark
+        ? { text: '#94a3b8', border: '#334155', tooltip: '#111827', tooltipText: '#e2e8f0' }
+        : { text: '#52627a', border: '#dbe3ef', tooltip: '#ffffff', tooltipText: '#172033' }
+
+    return {
+        animation: false,
+        grid: { left: 62, right: 24, top: 20, bottom: 38 },
+        tooltip: {
+            trigger: 'axis',
+            confine: true,
+            backgroundColor: colorScheme.tooltip,
+            borderColor: colorScheme.border,
+            textStyle: { color: colorScheme.tooltipText },
+            axisPointer: { type: 'cross', label: { backgroundColor: colorScheme.text, color: colorScheme.tooltip } },
+            formatter: (value) => {
+                const params = Array.isArray(value) ? value[0] : value
+                const index = typeof params?.dataIndex === 'number' ? params.dataIndex : -1
+                const point = chartPoints[index]
+                if (!point) return ''
+                return describePoint(point)
+            },
+        } as TooltipComponentOption,
+        xAxis: {
+            type: 'category',
+            boundaryGap: false,
+            data: chartPoints.map((point) => {
+                if ('estimatedAt' in point && point.estimatedAt) return clock.format(new Date(point.estimatedAt))
+                return 'date' in point ? formatTrendDate(point.date, trendInterval) : ''
+            }),
+            axisLabel: { color: colorScheme.text, hideOverlap: true },
+            axisLine: { lineStyle: { color: colorScheme.border } },
+            axisTick: { show: false },
+        },
+        yAxis: {
+            type: 'value',
+            scale: isPrice,
+            axisLabel: { color: colorScheme.text, formatter: axisText },
+            axisLine: { show: false },
+            axisTick: { show: false },
+            splitLine: { lineStyle: { color: colorScheme.border, opacity: 0.55 } },
+        },
+        visualMap: isPrice ? [] : {
+            show: false,
+            dimension: 1,
+            pieces: [
+                { lt: 0, color: '#15926d' },
+                { gte: 0, lte: 0, color: colorScheme.text },
+                { gt: 0, color: '#df484a' },
+            ],
+        },
+        series: [{
+            type: 'line',
+            data: values.map((value, index) => [index, value]),
+            smooth: false,
+            showSymbol: chartPoints.length <= 12,
+            symbolSize: 8,
+            lineStyle: { width: 3, color: isPrice ? '#438cdd' : undefined },
+            areaStyle: {
+                color: {
+                    type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
+                    colorStops: [{ offset: 0, color: 'rgba(96,165,250,0.22)' }, { offset: 1, color: 'rgba(96,165,250,0)' }],
+                },
+            },
+            markLine: isPrice ? undefined : {
+                silent: true,
+                symbol: 'none',
+                label: { show: false },
+                data: [{ yAxis: 0 }],
+                lineStyle: { color: colorScheme.text, type: 'dashed', opacity: 0.65 },
+            },
+        }],
+    }
+}
+
+function formatTrendDate(date: string, interval: TrendInterval): string {
+    if (interval === 'year') return date.slice(0, 4)
+    if (interval === 'month') return date.slice(0, 7)
+    return date
+}
+
+function describePoint(point: Point) {
+    const title = 'estimatedAt' in point && point.estimatedAt
+        ? `预估 · ${clock.format(new Date(point.estimatedAt))}`
+        : 'date' in point ? formatDate(point.date) : ''
+    const items = [title, `单位净值　${unitPrice.format(point.nav)}`]
+    if ('cumulativeNav' in point) items.push(`累计净值　${point.cumulativeNav === null ? '--' : unitPrice.format(point.cumulativeNav)}`)
+    if ('changePercent' in point) items.push(`涨跌幅　${point.changePercent === null ? '--' : formatProfit(point.changePercent) + '%'}`)
+    if ('dailyProfit' in point) items.push(`当日收益　${point.dailyProfit === null ? '--' : formatProfit(point.dailyProfit)}`)
+    if ('totalProfit' in point) {
+        items.push(`累计盈亏　${formatProfit(point.totalProfit)}`, `持有份额　${formatQuantity(point.shares)}`, `市值　${formatMoney(point.value)}`)
+    }
+    return items.join('<br/>')
+}

@@ -88,10 +88,13 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
             />
             {route.page === 'position' ? (
                 <PositionPage
+                    key={route.fundCode}
                     detail={position.data ?? null}
                     profitHistory={profitHistory.data ?? null}
                     profitHistoryLoading={profitHistory.isPending}
                     profitHistoryError={profitHistory.error?.message}
+                    session={session}
+                    fundCode={route.fundCode}
                     position={currentPosition}
                     loading={position.isPending}
                     onOpenLedger={() => navigate({ page: 'ledger' })}
