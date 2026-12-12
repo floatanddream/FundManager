@@ -104,8 +104,8 @@ function isTradingDaysResponse(value: unknown, start: string, end: string): valu
         && isCalendarDate(date) && date >= start && date <= end)
 }
 
-// 按 UTC 日历验证，避免日期被本地时区或溢出日期修正。
-function isCalendarDate(value: string): boolean {
+/** 按 UTC 日历验证，避免日期被本地时区或溢出日期修正。 */
+export function isCalendarDate(value: string): boolean {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
         return false
     }
