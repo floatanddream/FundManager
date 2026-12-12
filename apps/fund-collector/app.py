@@ -1,12 +1,60 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 import re
 
 import akshare as ak
-from flask import Flask, jsonify
+import requests
+from flask import Flask, jsonify, request
 
 
 app = Flask(__name__)
+
+INTRADAY_ESTIMATE_URL = "https://fundcomapi.eastmoney.com/mm/newCore/FundValuationLast"
+
+
+# 休市范围来自上交所年度通知，年份仅在官方公告已发布后纳入。
+EXCHANGE_HOLIDAY_RANGES: dict[int, tuple[tuple[str, str], ...]] = {
+    2025: (
+        ("2025-01-01", "2025-01-01"),
+        ("2025-01-28", "2025-02-04"),
+        ("2025-04-04", "2025-04-06"),
+        ("2025-05-01", "2025-05-05"),
+        ("2025-05-31", "2025-06-02"),
+        ("2025-10-01", "2025-10-08"),
+    ),
+    2026: (
+        ("2026-01-01", "2026-01-03"),
+        ("2026-02-15", "2026-02-23"),
+        ("2026-04-04", "2026-04-06"),
+        ("2026-05-01", "2026-05-05"),
+        ("2026-06-19", "2026-06-21"),
+        ("2026-09-25", "2026-09-27"),
+        ("2026-10-01", "2026-10-07"),
+    ),
+}
+
+
+def collect_trading_days(start: date, end: date) -> list[str] | None:
+    """根据已发布的上交所年度休市安排生成交易日；未覆盖年份返回 None。"""
+    if any(year not in EXCHANGE_HOLIDAY_RANGES for year in range(start.year, end.year + 1)):
+        return None
+
+    holidays: set[date] = set()
+    for year in range(start.year, end.year + 1):
+        for range_start, range_end in EXCHANGE_HOLIDAY_RANGES[year]:
+            day = date.fromisoformat(range_start)
+            last_day = date.fromisoformat(range_end)
+            while day <= last_day:
+                holidays.add(day)
+                day += timedelta(days=1)
+
+    dates = []
+    day = start
+    while day <= end:
+        if day.weekday() < 5 and day not in holidays:
+            dates.append(day.isoformat())
+        day += timedelta(days=1)
+    return dates
 
 
 def collect_confirmed_nav(fund_code: str) -> dict[str, str | float] | None:
@@ -31,6 +79,47 @@ def collect_confirmed_nav(fund_code: str) -> dict[str, str | float] | None:
     return {"fundCode": fund_code, "navDate": latest_date.isoformat(), "nav": latest_nav}
 
 
+def collect_intraday_estimate(fund_code: str) -> dict[str, str | float] | None:
+    response = requests.get(
+        INTRADAY_ESTIMATE_URL,
+        params={
+            "FCODES": fund_code,
+            "FIELDS": "FCODE,GSZZL,GZTIME,GSZ",
+        },
+        timeout=10,
+    )
+    response.raise_for_status()
+    rows = response.json().get("data")
+    if not isinstance(rows, list):
+        raise ValueError("估值数据格式无效")
+
+    if not all(isinstance(item, dict) for item in rows):
+        raise ValueError("估值数据格式无效")
+
+    row = next((item for item in rows if item.get("FCODE") == fund_code), None)
+    if row is None or row.get("GZTIME") is None or row.get("GSZ") is None or row.get("GSZZL") is None:
+        return None
+
+    try:
+        source_time = datetime.strptime(row["GZTIME"], "%Y-%m-%d %H:%M")
+        nav = float(row["GSZ"])
+        change_percent = float(row["GSZZL"])
+    except (TypeError, ValueError):
+        return None
+    if not isfinite(nav) or nav <= 0 or not isfinite(change_percent):
+        return None
+
+    source_time = source_time.replace(tzinfo=timezone(timedelta(hours=8)))
+    estimated_at = source_time.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return {
+        "fundCode": fund_code,
+        "tradeDate": source_time.date().isoformat(),
+        "estimatedAt": estimated_at,
+        "nav": nav,
+        "changePercent": change_percent,
+    }
+
+
 @app.get("/v1/funds/<fund_code>/confirmed-nav")
 def confirmed_nav(fund_code: str):
     if not re.fullmatch(r"[0-9]{6}", fund_code):
@@ -43,3 +132,42 @@ def confirmed_nav(fund_code: str):
         return jsonify(message="确认净值暂时无法获取"), 502
 
     return jsonify(quote=quote)
+
+
+@app.get("/v1/market/trading-days")
+def trading_days():
+    start_text = request.args.get("start")
+    end_text = request.args.get("end")
+    current_year = datetime.now(timezone(timedelta(hours=8))).year
+
+    if (start_text and len(start_text) != 10) or (end_text and len(end_text) != 10):
+        return jsonify(message="日期必须为 YYYY-MM-DD 格式"), 400
+
+    try:
+        end_filter = date.fromisoformat(end_text) if end_text else None
+        start = date.fromisoformat(start_text) if start_text else date(end_filter.year if end_filter else current_year, 1, 1)
+        end = date.fromisoformat(end_text) if end_text else date(start.year, 12, 31)
+    except ValueError:
+        return jsonify(message="日期必须为 YYYY-MM-DD 格式"), 400
+
+    if start > end:
+        return jsonify(message="开始日期不能晚于结束日期"), 400
+
+    dates = collect_trading_days(start, end)
+    if dates is None:
+        return jsonify(message="交易日历暂未覆盖请求日期"), 503
+    return jsonify(dates=dates)
+
+
+@app.get("/v1/funds/<fund_code>/intraday-estimate")
+def intraday_estimate(fund_code: str):
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码必须是六位数字"), 400
+
+    try:
+        estimate = collect_intraday_estimate(fund_code)
+    except Exception:
+        app.logger.exception("获取基金 %s 的盘中估值失败", fund_code)
+        return jsonify(message="盘中估值暂时无法获取"), 502
+
+    return jsonify(estimate=estimate)
