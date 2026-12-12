@@ -28,7 +28,7 @@ python -m venv .venv
 
 ## 接口
 
-所有接口在 `/v1` 下，成功返回 200 + JSON，参数错误 400，上游请求失败 502。
+所有接口在 `/v1` 下，成功返回 200 + JSON，参数错误 400，上游数据格式错误 422，上游限流 429，临时不可用 503，其他上游请求失败 502。
 
 | 接口 | 参数 | 返回 | 失败语义 |
 | --- | --- | --- | --- |
@@ -39,6 +39,12 @@ python -m venv .venv
 | `GET /v1/funds/{code}/industries` | — | `{ reportDate, industries: [{ name, weight }] }`，只保留最新报告期；暂无披露时 `reportDate: null` + 空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/intraday-estimate` | — | `{ estimate: { fundCode, tradeDate, estimatedAt, nav, changePercent } }`，无估值时 `estimate: null` | 上游异常 502 |
 | `GET /v1/market/trading-days` | `start`、`end` | `{ dates: ["YYYY-MM-DD"] }` | 请求跨到尚未录入的年份时 **503** |
+| `GET /v1/market/funds` | — | `{ items: [{ fundCode, fundName, fundType, pinyin, pinyinAbbr }] }` | 目录为空或字段无效 422；上游不可用按上方状态码返回 |
+| `GET /v1/market/quotes/open` | — | `{ items: [{ fundCode, navDate, nav, cumulativeNav, dailyChangePercent }] }` | 开放式基金最新有效净值；无有效记录返回 422 |
+| `GET /v1/market/quotes/exchange` | — | 同上 | 场内基金最新有效净值；无有效记录返回 422 |
+| `GET /v1/market/quotes/ranking` | — | 同上 | 排行榜补充净值；净值和涨幅来自同一日期 |
+| `GET /v1/market/tags` | — | `{ items: [{ tagCode, tagName, category }] }`，`category` 为 `industry` 或 `concept` | 上游目录为空或格式无效 422 |
+| `GET /v1/market/tags/{tagCode}/funds` | `page` 默认 1；`pageSize` 默认 500，最大 500 | `{ tagCode, page, pageSize, total, fundCodes }` | 无效标签或分页参数 400；上游分页信息不匹配 422 |
 
 示例：
 
@@ -46,6 +52,9 @@ python -m venv .venv
 curl.exe -sS "http://127.0.0.1:8000/v1/funds/001577/nav-history?startDate=2026-12-07&endDate=2026-12-11"
 curl.exe -sS "http://127.0.0.1:8000/v1/funds/001557/confirmed-nav"
 curl.exe -sS "http://127.0.0.1:8000/v1/market/trading-days?start=2026-01-01&end=2026-12-31"
+curl.exe -sS "http://127.0.0.1:8000/v1/market/funds"
+curl.exe -sS "http://127.0.0.1:8000/v1/market/quotes/open"
+curl.exe -sS "http://127.0.0.1:8000/v1/market/tags/BK000096/funds?page=1&pageSize=500"
 ```
 
 ## 数据来源
@@ -56,6 +65,11 @@ curl.exe -sS "http://127.0.0.1:8000/v1/market/trading-days?start=2026-01-01&end=
 | 基金行业配置 | AKShare `fund_portfolio_industry_allocation_em` | 只取最近两个年度中最新可用报告期，剔除「合计 / 总计 / 未分类 / 未知」等合计行 |
 | 盘中估值 | 天天基金 H5 `FundValuationLast` | 字段 `GSZ` 为估算净值，`GSZZL` 为估算涨跌幅，`GZTIME` 为**北京时间**，接口统一转成 UTC 的 `estimatedAt` |
 | 交易日历 | 上交所年度休市安排公告 | 周一至周五扣除公告休市日；**不按普通工作日推算未公告年份** |
+| 全市场基金目录 | AKShare `fund_name_em`（天天基金） | 基金代码、简称、类型和拼音字段；过滤异常代码，并按已验证的全市场规模拒绝明显不完整的数据 |
+| 开放式基金净值 | AKShare `fund_open_nav_em`（天天基金） | 每只基金只保留最新有效单位净值；如回退到较早净值日期，不关联较新的日涨幅；拒绝明显不完整的全市场响应 |
+| 场内基金净值 | AKShare `fund_exchange_nav_em`（天天基金） | 每只基金只保留最新有效单位净值和同源涨幅；拒绝明显不完整的全市场响应 |
+| 排行补充净值 | AKShare `fund_open_fund_rank_em`（天天基金） | 单位净值、累计净值和日涨幅从同一条排行记录读取，避免日期错配；拒绝明显不完整的全市场响应 |
+| 行业和概念标签 | 天天基金 `ZTJJ` 接口 | 校验业务错误码与分页回显；异常或不完整响应不可视为成功空结果 |
 
 交易日历来源：[上交所 2025 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20241223_10767110.shtml)、[上交所 2026 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20251222_10802510.shtml)。
 

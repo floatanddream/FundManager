@@ -2,7 +2,11 @@ from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import patch
 
+import pandas as pd
+from requests import HTTPError, Response, Timeout
+
 from app import app
+from catalog import UpstreamDataError, _latest_dated_quotes, collect_tag_funds
 
 
 class FakeNavFrame:
@@ -267,6 +271,113 @@ class FundIndustryRouteTest(unittest.TestCase):
 
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(failed.status_code, 502)
+
+
+class MarketCatalogRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_market_endpoints_return_their_declared_payloads(self):
+        with (
+            patch("app.collect_market_funds", return_value={"items": [{
+                "fundCode": "001577",
+                "fundName": "嘉实",
+                "fundType": None,
+                "pinyin": None,
+                "pinyinAbbr": None,
+            }]}),
+            patch("app.collect_open_quotes", return_value={"items": [{
+                "fundCode": "001577",
+                "navDate": "2026-12-11",
+                "nav": 1.2,
+                "cumulativeNav": None,
+                "dailyChangePercent": None,
+            }]}),
+            patch("app.collect_exchange_quotes", return_value={"items": []}),
+            patch("app.collect_ranking_quotes", return_value={"items": []}),
+            patch("app.collect_market_tags", return_value={"items": [{
+                "tagCode": "BK000096",
+                "tagName": "医药制造",
+                "category": "industry",
+            }]}),
+            patch("app.collect_tag_funds", return_value={
+                "tagCode": "BK000096",
+                "page": 1,
+                "pageSize": 500,
+                "total": 1,
+                "fundCodes": ["001577"],
+            }),
+        ):
+            responses = [
+                self.client.get("/v1/market/funds"),
+                self.client.get("/v1/market/quotes/open"),
+                self.client.get("/v1/market/quotes/exchange"),
+                self.client.get("/v1/market/quotes/ranking"),
+                self.client.get("/v1/market/tags"),
+                self.client.get("/v1/market/tags/BK000096/funds?page=1&pageSize=500"),
+            ]
+
+        self.assertTrue(all(response.status_code == 200 for response in responses))
+        self.assertEqual(responses[0].get_json()["items"][0]["fundCode"], "001577")
+        self.assertEqual(responses[1].get_json()["items"][0]["navDate"], "2026-12-11")
+        self.assertEqual(responses[4].get_json()["items"][0]["category"], "industry")
+        self.assertEqual(responses[5].get_json()["fundCodes"], ["001577"])
+
+    def test_rejects_bad_pagination_and_classifies_upstream_responses(self):
+        invalid_page = self.client.get("/v1/market/tags/BK000096/funds?page=0")
+        invalid_tag = self.client.get("/v1/market/tags/not-a-tag/funds")
+        with patch("app.collect_market_funds", side_effect=UpstreamDataError("bad source data")):
+            invalid_upstream_data = self.client.get("/v1/market/funds")
+        with patch("app.collect_market_funds", side_effect=Timeout()):
+            temporary_failure = self.client.get("/v1/market/funds")
+        rate_limit_response = Response()
+        rate_limit_response.status_code = 429
+        rate_limit_error = HTTPError(response=rate_limit_response)
+        with patch("app.collect_market_funds", side_effect=rate_limit_error):
+            rate_limited = self.client.get("/v1/market/funds")
+
+        self.assertEqual(invalid_page.status_code, 400)
+        self.assertEqual(invalid_tag.status_code, 400)
+        self.assertEqual(invalid_upstream_data.status_code, 422)
+        self.assertEqual(temporary_failure.status_code, 503)
+        self.assertEqual(rate_limited.status_code, 429)
+
+    @patch("catalog.requests.get")
+    def test_validates_tag_upstream_pagination_before_returning_funds(self, get):
+        get.return_value.json.return_value = {
+            "ErrCode": 0,
+            "TotalCount": 1,
+            "PageIndex": 1,
+            "PageSize": 500,
+            "Data": [{"FCODE": "001577"}],
+        }
+        result = collect_tag_funds("BK000096", 1, 500)
+
+        self.assertEqual(result["fundCodes"], ["001577"])
+        get.return_value.json.return_value.update(TotalCount=0, Data=None)
+        self.assertEqual(collect_tag_funds("BK000108", 1, 500)["fundCodes"], [])
+        get.return_value.json.return_value["PageIndex"] = 2
+        with self.assertRaises(UpstreamDataError):
+            collect_tag_funds("BK000096", 1, 500)
+
+    def test_falls_back_to_previous_nav_without_reusing_newer_change_percent(self):
+        frame = pd.DataFrame([{
+            "基金代码": "001577",
+            "2026-12-11-单位净值": float("nan"),
+            "2026-12-10-单位净值": 1.2,
+            "2026-12-10-累计净值": 1.5,
+            "日增长率": 2.4,
+        }])
+
+        result = _latest_dated_quotes(frame, "基金代码", "日增长率")
+
+        self.assertEqual(result, [{
+            "fundCode": "001577",
+            "navDate": "2026-12-10",
+            "nav": 1.2,
+            "cumulativeNav": 1.5,
+            "dailyChangePercent": None,
+        }])
 
 
 if __name__ == "__main__":

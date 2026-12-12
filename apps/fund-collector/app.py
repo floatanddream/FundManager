@@ -5,6 +5,15 @@ import re
 import akshare as ak
 import requests
 from flask import Flask, jsonify, request
+from catalog import (
+    UpstreamDataError,
+    collect_exchange_quotes,
+    collect_market_funds,
+    collect_market_tags,
+    collect_open_quotes,
+    collect_ranking_quotes,
+    collect_tag_funds,
+)
 from portfolio import collect_portfolio
 
 
@@ -345,3 +354,70 @@ def intraday_estimate(fund_code: str):
         return jsonify(message="盘中估值暂时无法获取"), 502
 
     return jsonify(estimate=estimate)
+
+
+def _market_response(collector, *args):
+    try:
+        return jsonify(collector(*args))
+    except UpstreamDataError:
+        app.logger.exception("市场数据源返回无效数据")
+        return jsonify(message="市场数据源返回的数据格式无效"), 422
+    except requests.exceptions.HTTPError as error:
+        status = error.response.status_code if error.response is not None else 502
+        if status == 429:
+            return jsonify(message="市场数据源请求过于频繁，请稍后重试"), 429
+        app.logger.warning("市场数据源 HTTP 请求失败", exc_info=True)
+        return jsonify(message="市场数据源暂时无法访问"), 502
+    except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+        app.logger.warning("市场数据源暂时不可用", exc_info=True)
+        return jsonify(message="市场数据源暂时不可用"), 503
+    except Exception:
+        app.logger.exception("读取市场数据失败")
+        return jsonify(message="市场数据暂时无法获取"), 502
+
+
+@app.get("/v1/market/funds")
+def market_funds():
+    """读取全市场基金代码、名称、类型和拼音搜索字段。"""
+    return _market_response(collect_market_funds)
+
+
+@app.get("/v1/market/quotes/open")
+def open_market_quotes():
+    """读取全市场开放式基金最新有效单位净值。"""
+    return _market_response(collect_open_quotes)
+
+
+@app.get("/v1/market/quotes/exchange")
+def exchange_market_quotes():
+    """读取全市场场内基金最新有效单位净值。"""
+    return _market_response(collect_exchange_quotes)
+
+
+@app.get("/v1/market/quotes/ranking")
+def ranking_market_quotes():
+    """读取开放式基金排行中的最新净值，作为目录净值的补充来源。"""
+    return _market_response(collect_ranking_quotes)
+
+
+@app.get("/v1/market/tags")
+def market_tags():
+    """读取天天基金提供的行业和概念标签目录。"""
+    return _market_response(collect_market_tags)
+
+
+@app.get("/v1/market/tags/<tag_code>/funds")
+def market_tag_funds(tag_code: str):
+    """分页读取行业或概念标签对应的基金代码及总数。"""
+    if not re.fullmatch(r"BK[0-9]{6}", tag_code):
+        return jsonify(message="行业或概念标签代码格式无效"), 400
+
+    page_text = request.args.get("page", "1")
+    page_size_text = request.args.get("pageSize", "500")
+    if not page_text.isdecimal() or not page_size_text.isdecimal():
+        return jsonify(message="分页参数必须为正整数"), 400
+    page = int(page_text)
+    page_size = int(page_size_text)
+    if page < 1 or page_size < 1 or page_size > 500:
+        return jsonify(message="分页参数超出允许范围"), 400
+    return _market_response(collect_tag_funds, tag_code, page, page_size)
