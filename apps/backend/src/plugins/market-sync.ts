@@ -20,6 +20,8 @@ interface CycleOptions {
 
     now?: Date    //指定调度时刻，默认系统时间(非必填)
 
+    startup?: boolean    //仅后端启动后的首轮调度为真(非必填)
+
     runTask?: typeof syncMarketTask    //替换采集操作用于验证调度(非必填)
 }
 
@@ -52,7 +54,11 @@ export async function runMarketSyncCycle(options: CycleOptions): Promise<TaskRes
         if (signal.aborted) return
         const previous = store.getState(taskKey)
         const retryDue = previous?.nextRetryAt && Date.parse(previous.nextRetryAt) <= now.getTime()
-        if (previous && !retryDue && (!scheduledAt || Date.parse(previous.lastAttemptAt) >= scheduledAt.getTime())) return
+        // 采集器升级后，首次同步曾返回 404 的目录仍需补齐，已有退避计划的任务继续按时重试。
+        const needsBootstrap = options.startup && (taskKey === 'funds' || taskKey === 'tags')
+            && !previous?.lastSuccessAt && !previous?.nextRetryAt
+        const scheduled = scheduledAt && (!previous || Date.parse(previous.lastAttemptAt) < scheduledAt.getTime())
+        if (previous && !needsBootstrap && !retryDue && !scheduled) return
         const result = await runTaskWithState(options, taskKey, options.now ?? new Date())
         results.push(result)
     }
@@ -173,7 +179,7 @@ export default fp(async (fastify) => {
     let activeCycle: Promise<void> | undefined
 
     fastify.addHook('onListen', async () => {
-        if (fastify.catalogStore && process.env.FUND_NAV_COLLECTOR_URL?.trim()) tick()
+        if (fastify.catalogStore && process.env.FUND_NAV_COLLECTOR_URL?.trim()) tick(true)
     })
 
     fastify.addHook('preClose', async () => {
@@ -182,12 +188,12 @@ export default fp(async (fastify) => {
         await activeCycle
     })
 
-    function tick(): void {
+    function tick(startup = false): void {
         const collectorUrl = process.env.FUND_NAV_COLLECTOR_URL?.trim()
         const store = fastify.catalogStore
         const { signal } = controller
         if (!store || !collectorUrl || signal.aborted) return
-        activeCycle = runMarketSyncCycle({ store, collectorUrl, signal, log: fastify.log })
+        activeCycle = runMarketSyncCycle({ store, collectorUrl, signal, log: fastify.log, startup })
             .then(() => undefined)
             .catch((error: unknown) => {
                 if (!signal.aborted) fastify.log.warn({ err: error }, '全市场基金同步调度失败')
