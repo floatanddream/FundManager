@@ -1,6 +1,8 @@
 # 基金净值采集器
 
-通过 AKShare 查询最近一条确认单位净值，从天天基金公开接口读取盘中估值，并根据上交所年度通知生成已公告年份的交易日历。Fastify 将确认净值和盘中估值分别保存到 `fund_navs` 和 `fund_intraday_estimates`。
+通过 AKShare 查询最新和历史确认单位净值，从天天基金公开接口读取盘中估值，并根据上交所年度通知生成已公告年份的交易日历。Fastify 将确认净值和盘中估值分别保存到 `fund_navs` 和 `fund_intraday_estimates`。
+
+`GET /v1/funds/001577/nav-history?startDate=2026-12-07&endDate=2026-12-11` 返回按日期升序排列的 `navs`。起止日期均必填且包含当天，每项包含 `fundCode`、`navDate` 和 `nav`。区间无净值时返回空数组，上游请求失败时返回 HTTP 502。
 
 ## 本机开发
 

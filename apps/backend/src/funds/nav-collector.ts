@@ -28,26 +28,7 @@ export class ConfirmedNavRequestError extends Error {
  */
 export async function fetchConfirmedNav(baseUrl: string, fundCode: string, signal?: AbortSignal): Promise<CollectedFundNav | null> {
     const url = new URL(`/v1/funds/${encodeURIComponent(fundCode)}/confirmed-nav`, baseUrl)
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        throw new Error('采集服务地址必须使用 HTTP 或 HTTPS')
-    }
-
-    let response: Response
-    try {
-        const timeoutSignal = AbortSignal.timeout(20_000)
-        const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
-        response = await fetch(url, { signal: requestSignal, redirect: 'error' })
-    } catch (error) {
-        if (signal?.aborted) {
-            throw error
-        }
-        throw new ConfirmedNavRequestError('采集服务网络请求失败', true, { cause: error })
-    }
-    if (!response.ok) {
-        throw new ConfirmedNavRequestError(`采集服务请求失败，HTTP ${response.status}`, response.status >= 500)
-    }
-
-    const data: unknown = await response.json()
+    const data = await requestNavData(url, signal)
     if (typeof data !== 'object' || data === null || !('quote' in data)) {
         throw new Error('采集服务响应缺少净值字段')
     }
@@ -68,6 +49,45 @@ export async function fetchConfirmedNav(baseUrl: string, fundCode: string, signa
 }
 
 /**
+ * 从采集器读取指定日期范围内的确认单位净值。
+ *
+ * @param baseUrl 采集服务的 HTTP 或 HTTPS 地址
+ * @param fundCode 基金代码
+ * @param startDate 查询起始净值日期，包含当天
+ * @param endDate 查询结束净值日期，包含当天
+ * @param signal 可选的取消信号，始终保留采集超时
+ * @returns 按净值日期升序排列的确认净值列表，无净值时返回空数组
+ */
+export async function fetchNavHistory(
+    baseUrl: string,
+    fundCode: string,
+    startDate: string,
+    endDate: string,
+    signal?: AbortSignal
+): Promise<CollectedFundNav[]> {
+    const url = new URL(`/v1/funds/${encodeURIComponent(fundCode)}/nav-history`, baseUrl)
+    url.searchParams.set('startDate', startDate)
+    url.searchParams.set('endDate', endDate)
+    const data = await requestNavData(url, signal)
+    if (typeof data !== 'object' || data === null || !('navs' in data) || !Array.isArray(data.navs)) {
+        throw new Error('采集服务响应缺少历史净值列表')
+    }
+
+    const navs = data.navs as Partial<CollectedFundNav>[]
+    let previousDate = ''
+    return navs.map((quote) => {
+        if (typeof quote !== 'object' || quote === null || quote.fundCode !== fundCode
+            || typeof quote.nav !== 'number' || !Number.isFinite(quote.nav) || quote.nav <= 0
+            || typeof quote.navDate !== 'string' || !isNavDate(quote.navDate)
+            || quote.navDate < startDate || quote.navDate > endDate || quote.navDate <= previousDate) {
+            throw new Error('采集服务返回的历史净值格式无效')
+        }
+        previousDate = quote.navDate
+        return { fundCode, navDate: quote.navDate, nav: quote.nav }
+    })
+}
+
+/**
  * 判断确认净值请求错误是否适合在当前批次内重试。
  *
  * @param error 待检查错误
@@ -85,4 +105,28 @@ function isNavDate(value: string): boolean {
 
     const date = new Date(`${value}T00:00:00.000Z`)
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+
+// 最新净值和历史区间共用超时、取消与重试判定。
+async function requestNavData(url: URL, signal?: AbortSignal): Promise<unknown> {
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        throw new Error('采集服务地址必须使用 HTTP 或 HTTPS')
+    }
+
+    let response: Response
+    try {
+        const timeoutSignal = AbortSignal.timeout(20_000)
+        const requestSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal
+        response = await fetch(url, { signal: requestSignal, redirect: 'error' })
+    } catch (error) {
+        if (signal?.aborted) {
+            throw error
+        }
+        throw new ConfirmedNavRequestError('采集服务网络请求失败', true, { cause: error })
+    }
+    if (!response.ok) {
+        throw new ConfirmedNavRequestError(`采集服务请求失败，HTTP ${response.status}`, response.status >= 500)
+    }
+
+    return response.json()
 }

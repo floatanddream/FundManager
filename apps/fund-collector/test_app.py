@@ -4,6 +4,24 @@ from unittest.mock import patch
 from app import app
 
 
+class FakeNavFrame:
+    empty = False
+
+    def __getitem__(self, _columns):
+        return self
+
+    def dropna(self):
+        return self
+
+    def itertuples(self, index=False, name=None):
+        return iter([
+            ("2026-12-11", 1.25),
+            ("2026-12-09", 1.2),
+            ("2026-12-10", 0),
+            ("invalid", 1.3),
+        ])
+
+
 class TradingDaysRouteTest(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
@@ -79,6 +97,43 @@ class IntradayEstimateRouteTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {"estimate": None})
+
+
+class NavHistoryRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    @patch("app.ak.fund_open_fund_info_em", return_value=FakeNavFrame())
+    def test_returns_sorted_valid_navs_in_requested_date_range(self, collect):
+        response = self.client.get(
+            "/v1/funds/001577/nav-history?startDate=2026-12-10&endDate=2026-12-11"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {
+            "navs": [
+                {"fundCode": "001577", "navDate": "2026-12-11", "nav": 1.25},
+            ]
+        })
+        collect.assert_called_once_with(symbol="001577", indicator="单位净值走势")
+
+    def test_rejects_invalid_code_dates_and_reversed_range(self):
+        invalid_code = self.client.get("/v1/funds/abc/nav-history?startDate=2026-12-01&endDate=2026-12-11")
+        invalid_date = self.client.get("/v1/funds/001577/nav-history?startDate=2026-2-01&endDate=2026-12-11")
+        reversed_range = self.client.get("/v1/funds/001577/nav-history?startDate=2026-12-11&endDate=2026-12-01")
+
+        self.assertEqual(invalid_code.status_code, 400)
+        self.assertEqual(invalid_date.status_code, 400)
+        self.assertEqual(reversed_range.status_code, 400)
+
+    @patch("app.ak.fund_open_fund_info_em", side_effect=RuntimeError("upstream unavailable"))
+    def test_returns_gateway_error_when_source_fails(self, _collect):
+        response = self.client.get(
+            "/v1/funds/001577/nav-history?startDate=2026-12-01&endDate=2026-12-11"
+        )
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json(), {"message": "历史净值暂时无法获取"})
 
 
 if __name__ == "__main__":
