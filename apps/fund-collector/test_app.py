@@ -22,6 +22,18 @@ class FakeNavFrame:
         ])
 
 
+class FakePerformanceFrame:
+    def __init__(self, rows):
+        self.rows = rows
+        self.empty = not rows
+
+    def __getitem__(self, _columns):
+        return self
+
+    def itertuples(self, index=False, name=None):
+        return iter(self.rows)
+
+
 class TradingDaysRouteTest(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
@@ -134,6 +146,52 @@ class NavHistoryRouteTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json(), {"message": "历史净值暂时无法获取"})
+
+
+class FundPerformanceRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    @patch("app.ak.fund_open_fund_info_em")
+    def test_returns_ascending_nav_history_with_optional_cumulative_nav(self, collect):
+        collect.side_effect = [
+            FakePerformanceFrame([
+                ("2026-12-11", 1.25, "2.04%"),
+                ("2026-12-09", 1.20, "--"),
+                ("2026-12-10", 1.22, float("nan")),
+            ]),
+            FakePerformanceFrame([
+                ("2026-12-11", 1.35),
+                ("2026-12-09", 1.30),
+            ]),
+        ]
+
+        response = self.client.get("/v1/funds/001577/performance")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"points": [
+            {"date": "2026-12-09", "nav": 1.2, "cumulativeNav": 1.3, "changePercent": None},
+            {"date": "2026-12-10", "nav": 1.22, "cumulativeNav": None, "changePercent": None},
+            {"date": "2026-12-11", "nav": 1.25, "cumulativeNav": 1.35, "changePercent": 2.04},
+        ]})
+        self.assertEqual(collect.call_args_list[0].kwargs, {"symbol": "001577", "indicator": "单位净值走势"})
+        self.assertEqual(collect.call_args_list[1].kwargs, {"symbol": "001577", "indicator": "累计净值走势"})
+
+    @patch("app.ak.fund_open_fund_info_em")
+    def test_keeps_unit_nav_when_cumulative_request_fails(self, collect):
+        collect.side_effect = [FakePerformanceFrame([("2026-12-11", 1.25, 2.04)]), RuntimeError("timeout")]
+        response = self.client.get("/v1/funds/001577/performance")
+        self.assertEqual(response.get_json()["points"], [
+            {"date": "2026-12-11", "nav": 1.25, "cumulativeNav": None, "changePercent": 2.04},
+        ])
+
+    @patch("app.ak.fund_open_fund_info_em", side_effect=RuntimeError("upstream unavailable"))
+    def test_rejects_invalid_code_and_reports_upstream_failure(self, _collect):
+        invalid = self.client.get("/v1/funds/abc/performance")
+        failed = self.client.get("/v1/funds/001577/performance")
+
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(failed.status_code, 502)
 
 
 if __name__ == "__main__":

@@ -83,6 +83,65 @@ def collect_nav_history(fund_code: str, start: date | None = None, end: date | N
     return sorted(navs, key=lambda item: str(item["navDate"]))
 
 
+def collect_fund_performance(fund_code: str) -> list[dict[str, str | float | None]]:
+    """获取完整单位净值、累计净值和平台日增长率，按净值日期升序合并。"""
+    nav_frame = ak.fund_open_fund_info_em(symbol=fund_code, indicator="单位净值走势")
+    if nav_frame.empty:
+        return []
+    try:
+        cumulative_frame = ak.fund_open_fund_info_em(symbol=fund_code, indicator="累计净值走势")
+    except Exception:
+        app.logger.warning("基金 %s 的累计净值暂不可用，保留单位净值", fund_code, exc_info=True)
+        cumulative_frame = None
+
+    cumulative_values: dict[str, float] = {}
+    if cumulative_frame is not None and not cumulative_frame.empty:
+        for day, value in cumulative_frame[["净值日期", "累计净值"]].itertuples(index=False, name=None):
+            parsed_day = parse_performance_date(day)
+            parsed_value = parse_performance_number(value)
+            if parsed_day and parsed_value is not None and parsed_value > 0:
+                cumulative_values[parsed_day] = parsed_value
+
+    points = []
+    for day, nav, change_percent in nav_frame[
+        ["净值日期", "单位净值", "日增长率"]
+    ].itertuples(index=False, name=None):
+        parsed_day = parse_performance_date(day)
+        parsed_nav = parse_performance_number(nav)
+        parsed_change = parse_performance_number(change_percent)
+        if not parsed_day or parsed_nav is None or parsed_nav <= 0:
+            continue
+        points.append({
+            "date": parsed_day,
+            "nav": parsed_nav,
+            "cumulativeNav": cumulative_values.get(parsed_day),
+            "changePercent": parsed_change,
+        })
+
+    return sorted(points, key=lambda item: str(item["date"]))
+
+
+# 把 AKShare 的日期类型统一为接口使用的 ISO 日历日期。
+def parse_performance_date(value: object) -> str | None:
+    try:
+        return date.fromisoformat(str(value)[:10]).isoformat()
+    except ValueError:
+        return None
+
+
+# 将缺失、非数值或无穷值转换为空值。
+def parse_performance_number(value: object) -> float | None:
+    if isinstance(value, str):
+        value = value.strip().removesuffix("%")
+        if not value or value == "--":
+            return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if isfinite(number) else None
+
+
 def collect_intraday_estimate(fund_code: str) -> dict[str, str | float] | None:
     response = requests.get(
         INTRADAY_ESTIMATE_URL,
@@ -163,6 +222,20 @@ def nav_history(fund_code: str):
         return jsonify(message="历史净值暂时无法获取"), 502
 
     return jsonify(navs=navs)
+
+
+@app.get("/v1/funds/<fund_code>/performance")
+def fund_performance(fund_code: str):
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码必须是六位数字"), 400
+
+    try:
+        points = collect_fund_performance(fund_code)
+    except Exception:
+        app.logger.exception("获取基金 %s 的历史表现失败", fund_code)
+        return jsonify(message="基金历史表现暂时无法获取"), 502
+
+    return jsonify(points=points)
 
 
 @app.get("/v1/market/trading-days")

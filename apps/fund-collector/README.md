@@ -4,6 +4,8 @@
 
 `GET /v1/funds/001577/nav-history?startDate=2026-12-07&endDate=2026-12-11` 返回按日期升序排列的 `navs`。起止日期均必填且包含当天，每项包含 `fundCode`、`navDate` 和 `nav`。区间无净值时返回空数组，上游请求失败时返回 HTTP 502。
 
+`GET /v1/funds/001577/performance` 返回基金完整历史走势，`points` 按日期升序排列。每项包含单位净值 `nav`、累计净值 `cumulativeNav` 和平台日增长率 `changePercent`（百分数）；上游未提供累计净值或日增长率时对应字段为 `null`。上游请求失败时返回 HTTP 502。
+
 ## 本机开发
 
 在 `apps/fund-collector/` 使用 Python 3.12 和 uv 管理虚拟环境。如果已有 `.venv`，可以直接安装依赖。
