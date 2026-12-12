@@ -1,4 +1,4 @@
-import type { AssetSummaryResponse, PositionDetailResponse } from '@fundmanager/contracts'
+import type { AssetSummaryResponse, PositionDetailResponse, PositionResponse } from '@fundmanager/contracts'
 import { success, failure } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { getBeijingDate } from '../funds/trading-calendar.js'
@@ -52,7 +52,7 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     }
 
     const quote = quotes.get(fundCode)
-    const position = calculatePosition(trades, quote ?? null)
+    const position = withAvailableShares(calculatePosition(trades, quote ?? null), store.getFrozenShares(userId))
     const today = getBeijingDate()
     const estimate = position.shares > 0 && (!quote || quote.navDate < today) ? store.getLatestIntradayEstimate(fundCode, today) : null
     const responseTrades = [...trades]
@@ -92,7 +92,8 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
 
     const { trades, quotes } = store.getLedgerData(userId)
     const allPositions = calculatePositions(trades, quotes)
-    const positions = allPositions.filter((position) => position.shares > 0)
+    const frozen = store.getFrozenShares(userId)
+    const positions = allPositions.filter((position) => position.shares > 0).map((position) => withAvailableShares(position, frozen))
 
     const summary = summarizeAssets(positions, allPositions)
     if (!positions.length) {
@@ -103,8 +104,15 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
     return success(data, `已查询账本资产汇总，共 ${positions.length} 只持有基金`)
 }
 
+// 待确认赎回只影响可用份额，持有份额和市值仍按已确认交易计算。
+function withAvailableShares(position: Position, frozen: Map<string, number>): PositionResponse {
+    const reserved = frozen.get(position.fundCode) ?? 0
+    const availableShares = (Math.round(position.shares * 1e6) - Math.round(reserved * 1e6)) / 1e6
+    return { ...position, availableShares }
+}
+
 // 汇总持仓市值、成本和已实现盈亏。
-function summarizeAssets(positions: Position[], allPositions: Position[]): AssetSummaryResponse {
+function summarizeAssets(positions: PositionResponse[], allPositions: Position[]): AssetSummaryResponse {
     const totalValue = sumMoney(positions.map((position) => position.value))
     const totalCost = sumMoney(positions.map((position) => position.cost))
 

@@ -1,36 +1,68 @@
-export type TradeType = 'buy' | 'sell'
+export type TradeType = CreateTradeRequest['type']
 
 export type NavSource = 'confirmed' | 'trade'
 
-export interface CreateTradeRequest {
+interface TradeInput {
     fundCode: string;    //基金代码(必填)
 
     fundName: string;    //交易录入时的基金名称(必填)
 
-    type: TradeType;    //申购或赎回(必填)
+    date: string;    //交易确认或现金分红到账日期，格式为 YYYY-MM-DD(必填)
+}
 
-    date: string;    //交易确认日期，格式为 YYYY-MM-DD(必填)
+interface BuyOrSellTradeInput extends TradeInput {
+    type: 'buy' | 'sell';    //申购或赎回(必填)
 
     shares: number;    //确认份额(必填)
 
     nav: number;    //成交单位净值(必填)
 
     fee: number;    //手续费(必填)
+
+    dividendAmount?: never;    //申赎不填写分红金额(非必填)
 }
 
-export interface TradeResponse extends CreateTradeRequest {
+interface CashDividendInput extends TradeInput {
+    type: 'cash_dividend';    //现金分红(必填)
+
+    dividendAmount: number;    //扣费后的实际到账金额(必填)
+
+    shares?: never;    //现金分红不填写份额(非必填)
+
+    nav?: never;    //现金分红不填写成交净值(非必填)
+
+    fee?: never;    //扣费已反映在实到账金额中(非必填)
+}
+
+interface DividendReinvestmentInput extends TradeInput {
+    type: 'dividend_reinvestment';    //红利再投(必填)
+
+    shares: number;    //平台确认的新增份额(必填)
+
+    dividendAmount: number;    //实际转投金额(必填)
+
+    nav?: never;    //再投按确认份额及金额记账(非必填)
+
+    fee?: never;    //再投按实际转投金额记账(非必填)
+}
+
+export type CreateTradeRequest = BuyOrSellTradeInput | CashDividendInput | DividendReinvestmentInput
+
+export type TradeResponse = CreateTradeRequest & {
     id: string;    //交易编号(必填)
 
-    cashAmount: number;    //含手续费的实付或实收金额(必填)
+    cashAmount: number;    //对外实付或实收金额，红利再投为零(必填)
 
     createdAt: string;    //记录创建时间(必填)
 }
 
-export interface TradeListItem extends TradeResponse {
+export type TradeListItem = TradeResponse & {
     displayFundName?: string;    //公共基金目录名称(非必填)
 }
 
 export interface PositionResponse {
+    availableShares: number;    //扣除待确认赎回后的可用份额(必填)
+
     fundCode: string;    //基金代码(必填)
 
     fundName: string;    //交易录入时的基金名称(必填)

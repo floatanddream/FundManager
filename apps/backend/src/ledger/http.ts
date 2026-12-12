@@ -39,17 +39,28 @@ export function ledgerNotConfigured() {
 
 /** 将内部交易记录转换为 API 返回字段。 */
 export function toTradeResponse(trade: Trade): TradeResponse {
-    return {
+    const common = {
         id: trade.id,
         fundCode: trade.fundCode,
         fundName: trade.fundName,
-        type: trade.type,
         date: trade.date,
-        shares: trade.shares,
-        nav: trade.nav,
-        fee: trade.fee,
         cashAmount: Number(cashAmountInCents(trade)) / 100,
         createdAt: trade.createdAt
+    }
+
+    switch (trade.type) {
+        case 'cash_dividend':
+            return { ...common, type: trade.type, dividendAmount: trade.dividendAmount }
+        case 'dividend_reinvestment':
+            return {
+                ...common,
+                type: trade.type,
+                shares: trade.shares,
+                dividendAmount: trade.dividendAmount
+            }
+        case 'buy':
+        case 'sell':
+            return { ...common, type: trade.type, shares: trade.shares, nav: trade.nav, fee: trade.fee }
     }
 }
 

@@ -1,24 +1,10 @@
-import type { NavSource, TradeType } from '@fundmanager/contracts'
+import type { CreateTradeRequest, NavSource } from '@fundmanager/contracts'
 
 /** 账本中的基金交易记录。 */
-export interface Trade {
+export type Trade = CreateTradeRequest & {
     id: string;    //交易编号(必填)
 
     userId: string;    //账本用户编号(必填)
-
-    fundCode: string;    //基金代码(必填)
-
-    fundName: string;    //基金名称(必填)
-
-    type: TradeType;    //交易类型(必填)
-
-    date: string;    //交易日期(必填)
-
-    shares: number;    //交易份额(必填)
-
-    nav: number;    //成交净值(必填)
-
-    fee: number;    //交易手续费(必填)
 
     createdAt: string;    //记录创建时间(必填)
 }

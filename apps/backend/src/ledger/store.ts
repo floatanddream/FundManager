@@ -1,4 +1,9 @@
-import type { CreateTradeRequest } from '@fundmanager/contracts'
+import type {
+    CreateTradeRequest,
+    ConfirmTradeOrderRequest,
+    CreateTradeOrderRequest,
+    TradeOrderResponse
+} from '@fundmanager/contracts'
 import type { IntradayEstimate, Quote, Trade } from './types.js'
 
 /** 交易创建结果。 */
@@ -22,6 +27,27 @@ export interface LedgerStore {
 
     /** 在事务中创建交易并校验可用份额。 */
     createTrade(userId: string, input: CreateTradeRequest, idempotencyKey?: string): TradeCreationResult
+
+    /** 创建待确认交易申请并在事务中预留赎回份额。 */
+    createTradeOrder(
+        userId: string,
+        input: CreateTradeOrderRequest,
+        idempotencyKey?: string
+    ): { order: TradeOrderResponse; duplicate: boolean }
+
+    /** 按用户和基金查询交易申请。 */
+    listTradeOrders(userId: string, fundCode?: string): TradeOrderResponse[]
+
+    /** 确认、撤销或标记赎回到账，并与交易写入保持原子性。 */
+    updateTradeOrder(
+        userId: string,
+        id: string,
+        action: 'confirm' | 'cancel' | 'settle',
+        input?: ConfirmTradeOrderRequest
+    ): TradeOrderResponse
+
+    /** 查询各基金尚未确认的赎回份额。 */
+    getFrozenShares(userId: string): Map<string, number>
 
     /** 查询用户账本和相关确认净值。 */
     getLedgerData(userId: string): LedgerData
@@ -48,11 +74,38 @@ export class InsufficientSharesError extends Error {
     }
 }
 
+/** 表示分红日期前没有可追溯的申购记录。 */
+export class DividendPurchaseNotFoundError extends Error {
+    /** 创建缺少历史申购记录错误。 */
+    constructor() {
+        super('分红日期前没有已记录的申购交易')
+        this.name = 'DividendPurchaseNotFoundError'
+    }
+}
+
 /** 表示幂等键已用于其他交易内容。 */
 export class IdempotencyConflictError extends Error {
     /** 创建幂等键冲突错误。 */
     constructor() {
         super('Idempotency-Key 已用于不同的交易内容')
         this.name = 'IdempotencyConflictError'
+    }
+}
+
+/** 表示交易申请状态冲突或确认信息与原结果不同。 */
+export class TradeOrderConflictError extends Error {
+    /** 创建交易申请冲突错误。 */
+    constructor(message = '交易申请状态不允许此操作') {
+        super(message)
+        this.name = 'TradeOrderConflictError'
+    }
+}
+
+/** 表示当前账本中不存在该交易申请。 */
+export class TradeOrderNotFoundError extends Error {
+    /** 创建交易申请不存在错误。 */
+    constructor() {
+        super('交易申请不存在')
+        this.name = 'TradeOrderNotFoundError'
     }
 }

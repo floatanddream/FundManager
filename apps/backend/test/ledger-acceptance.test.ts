@@ -12,7 +12,7 @@ function assertMoney(actual: number, expected: number): void {
 
 function makeTrade(
     id: string,
-    type: Trade['type'],
+    type: 'buy' | 'sell',
     date: string,
     shares: number,
     nav: number,

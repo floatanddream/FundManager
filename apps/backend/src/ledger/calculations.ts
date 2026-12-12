@@ -1,3 +1,4 @@
+import type { CreateTradeRequest } from '@fundmanager/contracts'
 import type { Position, Quote, Trade } from './types.js'
 
 // 份额保留六位，净值保留八位。两者相乘后除以 10^12 即得到以分为单位的金额。
@@ -37,9 +38,15 @@ export function calculateIntradayValuation(position: Pick<Position, 'shares' | '
  * 计算交易的实付或实收金额。
  *
  * @param trade 交易记录
- * @returns 以分为单位的金额
+ * @returns 以分为单位的对外现金流金额，红利再投为零
  */
-export function cashAmountInCents(trade: Trade): bigint {
+export function cashAmountInCents(trade: CreateTradeRequest): bigint {
+    if (trade.type === 'cash_dividend') {
+        return scaledInteger(trade.dividendAmount, 2)
+    }
+    if (trade.type === 'dividend_reinvestment') {
+        return 0n
+    }
     const amount = marketValueInCents(scaledInteger(trade.shares, 6), trade.nav)
     const fee = scaledInteger(trade.fee, 2)
     return trade.type === 'buy' ? amount + fee : amount - fee
@@ -50,7 +57,7 @@ export function cashAmountInCents(trade: Trade): bigint {
  *
  * @remarks 采用加权平均成本，手工交易净值仅作为本账本估值回退。
  * @param trades 同一基金的交易记录
- * @param quote 最近确认净值，不存在时使用最近一笔交易净值
+ * @param quote 最近确认净值，不存在时使用最近一笔申购或赎回净值
  * @returns 当前持仓与已实现盈亏
  */
 export function calculatePosition(trades: Trade[], quote: Quote | null): Position {
@@ -67,8 +74,27 @@ export function calculatePosition(trades: Trade[], quote: Quote | null): Positio
     let units = 0n
     let costCents = 0n
     let realizedCents = 0n
+    let nav = quote?.nav
+    let navDate = quote?.navDate
 
     for (const trade of orderedTrades) {
+        if (trade.type === 'cash_dividend') {
+            realizedCents += scaledInteger(trade.dividendAmount, 2)
+            continue
+        }
+
+        if (trade.type === 'dividend_reinvestment') {
+            units += scaledInteger(trade.shares, 6)
+            const amount = scaledInteger(trade.dividendAmount, 2)
+            costCents += amount
+            realizedCents += amount
+            continue
+        }
+
+        if (!quote) {
+            nav = trade.nav
+            navDate = trade.date
+        }
         const tradeUnits = scaledInteger(trade.shares, 6)
         const cashCents = cashAmountInCents(trade)
         if (trade.type === 'buy') {
@@ -88,8 +114,9 @@ export function calculatePosition(trades: Trade[], quote: Quote | null): Positio
     }
 
     const latestTrade = orderedTrades[orderedTrades.length - 1]
-    const nav = quote?.nav ?? latestTrade.nav
-    const navDate = quote?.navDate ?? latestTrade.date
+    if (nav === undefined || navDate === undefined) {
+        throw new Error('当前基金账本缺少可用于估值的净值或净值日期')
+    }
     const navSource = quote ? 'confirmed' : 'trade'
     const valueCents = marketValueInCents(units, nav)
 
