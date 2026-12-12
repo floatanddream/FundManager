@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import type { ProfitHistoryResponse, ProfitHistoryRow, TradeListItem } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +11,8 @@ const pageSize = 20
 
 /** 展示基金每日历史收益，并展开查看当日交易和现金流明细。 */
 export function PositionProfitHistory({
+    open,
+    onOpenChange,
     history,
     trades,
     loading,
@@ -17,6 +20,10 @@ export function PositionProfitHistory({
     expandedDate,
     setExpandedDate,
 }: {
+    open: boolean    //是否展示每日收益(必填)
+
+    onOpenChange: (open: boolean) => void    //同步图表与明细的展开状态(必填)
+
     history: ProfitHistoryResponse | null
 
     trades: TradeListItem[]
@@ -31,24 +38,26 @@ export function PositionProfitHistory({
 }) {
     const [visibleCount, setVisibleCount] = useState(pageSize)
     const rows = history?.rows ?? []
+    const historyLabel = rows.length ? `查看 ${rows.length} 天` : '展开'
     const visibleRows = rows.slice(-visibleCount).reverse()
     // 图中可能选中多年前的日期，只附加这一行，避免一次渲染几千条明细。
     const selected = expandedDate ? rows.find((row) => row.date === expandedDate) : undefined
     if (selected && !visibleRows.includes(selected)) visibleRows.push(selected)
 
     useEffect(() => {
-        if (selected) document.getElementById(`profit-history-${selected.date}`)?.scrollIntoView({ block: 'center' })
-    }, [selected])
+        if (open && selected) document.getElementById(`profit-history-${selected.date}`)?.scrollIntoView({ block: 'center' })
+    }, [open, selected])
 
     return (
         <Card className="panel-card position-history-card">
             <CardHeader className="panel-header">
-                <div>
-                    <CardTitle>每日收益明细</CardTitle>
-                    <p>按确认净值和已确认交易计算，点击日期查看关联交易与现金流</p>
-                </div>
+                <CardTitle>每日收益明细</CardTitle>
+                <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => onOpenChange(!open)}>
+                    {open ? '收起' : error ? '读取失败' : history?.status === 'pending' ? '净值补齐中' : historyLabel}
+                    <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : ''} />
+                </Button>
             </CardHeader>
-            <CardContent className="table-container">
+            {open && <CardContent className="table-container">
                 {error ? <div className="notice notice-error mb-4">历史收益读取失败：{error}</div> : null}
                 {history?.status === 'pending' ? (
                     <div className="notice notice-estimate mb-4">
@@ -88,6 +97,8 @@ export function PositionProfitHistory({
                                                     aria-expanded={expandedDate === row.date}
                                                     onClick={() => setExpandedDate(expandedDate === row.date ? null : row.date)}
                                                 >
+                                                    <ChevronDown aria-hidden="true"
+                                                        className={expandedDate === row.date ? 'rotate-180' : ''} />
                                                     {formatDate(row.date)}
                                                 </Button>
                                             </TableCell>
@@ -123,7 +134,7 @@ export function PositionProfitHistory({
                         ) : null}
                     </>
                 )}
-            </CardContent>
+            </CardContent>}
         </Card>
     )
 }

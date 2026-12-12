@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { BadgeCheck } from 'lucide-react'
 import type { TradeListItem, TradeOrderResponse } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
 import { EmptyState } from '@/components/EmptyState'
@@ -52,13 +51,6 @@ export function LedgerPage({
                     </label>
                 </RadioGroup>
                 <Card className={entryMode === 'confirmed' ? 'panel-card trade-form-panel' : 'hidden'}>
-                    <CardHeader className="panel-header">
-                        <div>
-                            <CardTitle>记录已确认交易</CardTitle>
-                            <p>按销售平台的确认单填写申购、赎回或分红信息</p>
-                        </div>
-                        <div className="confirmed-badge"><BadgeCheck aria-hidden="true" size={15} />已确认</div>
-                    </CardHeader>
                     <CardContent>
                         <TradeForm submitting={submitting} onRecordTrade={onRecordTrade} />
                     </CardContent>
@@ -98,7 +90,7 @@ function LedgerRecords({ trades, tradeOrders, filters, loading }: {
             <CardHeader className="panel-header">
                 <div>
                     <CardTitle>交易记录</CardTitle>
-                    <p>显示 {filteredTrades.length} / {trades.length} 笔交易</p>
+                    <p>共 {filteredTrades.length} 笔</p>
                 </div>
             </CardHeader>
             <CardContent className="table-container">

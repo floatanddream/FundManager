@@ -192,58 +192,50 @@
 
 .metric-grid {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 14px;
-}
-
-.metric-card {
-    min-width: 0;
-    border-color: color-mix(in oklch, var(--border), transparent 15%);
-    box-shadow: 0 4px 16px color-mix(in oklch, var(--foreground) 3%, transparent);
-}
-
-.metric-content {
-    display: grid;
-    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-columns: 1.4fr 1.4fr repeat(3, 1fr);
     align-items: center;
-    column-gap: 10px;
-    row-gap: 9px;
-    padding: 18px 20px 19px;
+    gap: 20px;
+    padding: 24px;
+    background: linear-gradient(110deg, color-mix(in oklch, var(--primary) 8%, var(--card)), var(--card) 50%);
 }
 
-.metric-icon {
+.metric-grid > div {
     display: grid;
-    width: 30px;
-    height: 30px;
-    grid-row: span 2;
-    place-items: center;
-    border-radius: 9px;
-    background: var(--accent);
+    gap: 5px;
+    min-width: 0;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+.metric-grid :is(span, small) {
+    color: var(--muted-foreground);
+    font-size: 12px;
+}
+
+.metric-grid span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.metric-grid span svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+}
+
+.metric-primary span svg {
     color: var(--primary);
 }
 
-.metric-label {
-    overflow: hidden;
-    color: var(--muted-foreground);
-    font-size: 12px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.metric-grid strong {
+    font-size: 18px;
+    letter-spacing: -0.025em;
 }
 
-.metric-value {
-    overflow: hidden;
-    font-size: clamp(18px, 2vw, 24px);
-    font-weight: 650;
-    letter-spacing: -0.04em;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.metric-detail {
-    grid-column: 2;
-    margin-top: -3px;
-    color: var(--muted-foreground);
-    font-size: 11px;
+.metric-primary strong {
+    font-size: clamp(22px, 1.8vw, 30px);
 }
 
 .profit-positive {
@@ -388,8 +380,10 @@
 .row-chevron {
     width: 32px;
     color: var(--muted-foreground);
-    font-size: 20px !important;
-    text-align: center;
+}
+
+.clickable-row:is(:hover, :focus-visible) .row-chevron {
+    color: var(--primary);
 }
 
 .table-summary {
@@ -549,15 +543,6 @@
     gap: 22px;
 }
 
-.confirmed-badge {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    color: #16825f;
-    font-size: 11px;
-    white-space: nowrap;
-}
-
 .trade-segment {
     display: flex;
     max-width: 100%;
@@ -586,6 +571,19 @@
 .trade-option [data-slot='radio-group-item'] {
     width: 13px;
     height: 13px;
+}
+
+.trade-choice {
+    padding-inline: 10px;
+}
+
+.trade-choice:has(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.trade-choice.selected > svg {
+    color: var(--primary);
 }
 
 .trade-option.selected {
@@ -706,8 +704,9 @@
 
 .position-summary-card {
     display: grid;
-    gap: 20px;
-    padding: 24px;
+    min-width: 0;
+    gap: 14px;
+    padding: 20px 24px 14px;
     border-color: color-mix(in oklch, var(--border), transparent 14%);
     background:
         radial-gradient(ellipse at 90% 0%, color-mix(in oklch, var(--primary) 9%, transparent), transparent 42%),
@@ -717,6 +716,7 @@
 
 .position-summary-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 20px;
@@ -750,11 +750,51 @@
     font-size: 11px;
 }
 
+.position-overview {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 4fr);
+    gap: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.position-overview span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.position-overview svg {
+    width: 15px;
+    height: 15px;
+    flex: none;
+}
+
+.trend-switch {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    gap: 3px;
+    padding: 4px;
+    background: var(--muted);
+    border-radius: 12px;
+}
+
+.trend-switch button {
+    color: var(--muted-foreground);
+}
+
+.trend-switch button[aria-pressed='true'] {
+    color: var(--primary);
+    background: var(--card);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
+}
+
 .position-value-block {
     display: grid;
     gap: 4px;
-    padding: 17px 0 19px;
-    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
 }
 
 .position-value-block span,
@@ -772,8 +812,12 @@
 
 .position-metrics {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
+}
+
+.position-metrics.position-breakdown {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .position-metrics > div {
@@ -1055,9 +1099,19 @@
     margin-top: 16px;
 }
 
-@media (max-width: 1500px) {
+@media (max-width: 1350px) {
     .metric-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .metric-grid > div {
+        grid-column: span 2;
+    }
+
+    .metric-grid > .metric-primary {
+        grid-column: span 3;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 14px;
     }
 }
 
@@ -1074,8 +1128,12 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .position-overview {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+
     .position-metrics {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         row-gap: 18px;
     }
 
@@ -1146,12 +1204,8 @@
     }
 
     .metric-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-    }
-
-    .metric-content {
-        padding: 15px;
+        gap: 14px 8px;
+        padding: 16px;
     }
 
     .side-panels {
@@ -1180,28 +1234,19 @@
         display: none;
     }
 
-    .metric-content {
-        grid-template-columns: 26px minmax(0, 1fr);
-        column-gap: 8px;
-        row-gap: 7px;
-        padding: 13px 12px;
+    .metric-grid > div:not(.metric-primary) {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
     }
 
-    .metric-icon {
-        width: 26px;
-        height: 26px;
-    }
-
-    .metric-label {
-        font-size: 10px;
-    }
-
-    .metric-value {
+    .metric-grid strong {
         font-size: 16px;
     }
 
-    .metric-detail {
-        font-size: 9px;
+    .metric-primary strong {
+        font-size: 20px;
     }
 
     .panel-card {
@@ -1257,8 +1302,23 @@
         flex-wrap: wrap;
     }
 
+    .position-overview {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .trend-switch {
+        width: 100%;
+    }
+
+    .trend-switch button {
+        flex: 1;
+        padding-inline: 2px;
+        gap: 3px;
+        font-size: 12px;
+    }
+
     .position-summary-card {
-        gap: 17px;
+        gap: 14px;
         padding: 18px;
     }
 
@@ -1275,7 +1335,8 @@
         font-size: 26px;
     }
 
-    .position-metrics {
+    .position-metrics,
+    .position-metrics.position-breakdown {
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 17px 10px;
     }
@@ -1393,82 +1454,6 @@
     line-height: 1.5;
 }
 
-.industry-details {
-    display: grid;
-    gap: 14px;
-    min-width: 0;
-}
-
-.industry-detail-summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 20px;
-    padding: 12px;
-    border-radius: 8px;
-    background: var(--muted);
-    color: var(--muted-foreground);
-    font-size: 12px;
-}
-
-.industry-detail-summary strong {
-    margin-left: 4px;
-    color: var(--foreground);
-    font-variant-numeric: tabular-nums;
-}
-
-.industry-detail-list {
-    display: grid;
-    max-height: min(52dvh, 520px);
-    overflow-y: auto;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-}
-
-.industry-detail-row {
-    display: grid;
-    gap: 7px;
-    padding: 12px;
-}
-
-.industry-detail-row + .industry-detail-row {
-    border-top: 1px solid var(--border);
-}
-
-.industry-detail-heading,
-.industry-fund-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px 16px;
-}
-
-.industry-detail-heading span,
-.industry-fund-row span:last-child {
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-}
-
-.industry-fund-list {
-    display: grid;
-    gap: 5px;
-    padding-left: 10px;
-    font-size: 11px;
-}
-
-.industry-unknown-detail {
-    padding: 12px;
-    border-radius: 8px;
-    background: color-mix(in oklch, var(--muted), transparent 20%);
-    font-size: 12px;
-}
-
-.industry-unknown-detail p {
-    margin: 6px 0 0;
-    color: var(--muted-foreground);
-    font-size: 11px;
-}
-
 @media (max-width: 520px) {
     .industry-visual {
         align-items: flex-start;
@@ -1484,18 +1469,6 @@
     .industry-legend {
         gap: 7px;
         padding-top: 7px;
-    }
-
-    .industry-detail-heading,
-    .industry-fund-row {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 3px;
-    }
-
-    .industry-detail-heading span,
-    .industry-fund-row span:last-child {
-        text-align: left;
     }
 }
 

@@ -61,17 +61,18 @@ export function TradeOrders({
     }
 
     return (
-        <Card className="panel-card">
+        <Card className="panel-card" hidden={!showForm && !orders.length && !loading && !error}>
             <CardHeader className="panel-header">
-                <div><CardTitle>交易申请</CardTitle><p>收到销售平台确认单后，请手动确认交易</p></div>
-            </CardHeader>
-            <CardContent className="space-y-4">
+                <CardTitle>交易申请 · {filteredOrders.length} 笔</CardTitle>
                 {collapsibleForm ? (
                     <Button type="button" variant="outline" disabled={submitting} onClick={() => setFormOpen(!formOpen)}>
-                        {formOpen ? '收起申请表单' : '记录申购或赎回申请'}
+                        {formOpen ? '收起表单' : '记录申请'}
                     </Button>
                 ) : null}
+            </CardHeader>
+            <CardContent className="space-y-4">
                 <div hidden={!showForm || (collapsibleForm && !formOpen)}>
+                    <p className="mb-3 text-sm text-muted-foreground">收到平台确认单后，请手动确认交易。</p>
                     <TradeOrderForm
                         fundCode={fundCode}
                         fundName={fundName}

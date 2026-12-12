@@ -7,9 +7,7 @@ import type { AssetIndustriesResponse, IndustryView } from '@fundmanager/contrac
 import type { EChartsCoreOption } from 'echarts/core'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-    Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
-} from '@/components/ui/dialog'
+import { IndustryDetailsDialog } from './IndustryDetailsDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { formatDate, formatMoney, percentage } from '@/lib/format'
 import { useAssetIndustries, useAllocation } from '@/queries/ledger'
@@ -58,7 +56,6 @@ export function IndustryDistribution({ session }: { session: LedgerSession }) {
 function IndustryChart({ session, view }: { session: LedgerSession; view: IndustryView }) {
     const { data, error, isPending } = useAssetIndustries(session, view)
     const title = view === 'official' ? '基金披露行业' : '申万二级行业'
-    const [open, setOpen] = useState(false)
     const slices = useMemo(() => makeChartSlices(data), [data])
     const chartRef = useRef<HTMLDivElement>(null)
 
@@ -104,18 +101,7 @@ function IndustryChart({ session, view }: { session: LedgerSession; view: Indust
                     <p>{reportDateLabel(data)}</p>
                 </div>
                 {data && data.funds.length > 0 && (
-                    <Dialog open={open} onOpenChange={setOpen}>
-                        <DialogTrigger render={<Button variant="ghost" size="sm" />}>查看全部</DialogTrigger>
-                        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-4xl">
-                            <DialogHeader>
-                                <DialogTitle>{title}明细</DialogTitle>
-                                <DialogDescription>
-                                    按当前市值和所选报告期权重折算，占比以组合总市值为分母。
-                                </DialogDescription>
-                            </DialogHeader>
-                            <IndustryDetails data={data} />
-                        </DialogContent>
-                    </Dialog>
+                    <IndustryDetailsDialog key={view} data={data} title={title} view={view} colors={colors.slice(0, 5)} />
                 )}
             </CardHeader>
             <CardContent>
@@ -184,65 +170,10 @@ function reportDateLabel(data?: AssetIndustriesResponse) {
     if (!data || data.funds.length === 0) return '按持有基金披露的行业权重汇总'
     const dates = [...new Set(data.funds.flatMap((fund) => fund.reportDate ? [fund.reportDate] : []))]
     if (dates.length === 0) return '暂无可用的行业披露报告'
-    if (dates.length === 1 && data.funds.every((fund) => fund.reportDate)) {
+    if (dates.length === 1) {
         return `报告截至 ${formatDate(dates[0])}`
     }
     return `各基金独立选取报告期 · ${dates.length} 个报告日期`
-}
-
-function IndustryDetails({ data }: { data: AssetIndustriesResponse }) {
-    return (
-        <div className="industry-details">
-            <div className="industry-detail-summary">
-                <span>组合市值 <strong>{formatMoney(data.totalValue)}</strong></span>
-                <span>行业覆盖率 <strong>{percentage.format(data.coverage)}%</strong></span>
-                <span>未知及其他 <strong>{formatMoney(data.unknownValue)} · {percentage.format(data.unknownWeight)}%</strong></span>
-            </div>
-            {data.industries.length === 0 ? (
-                <EmptyState title="暂无已披露行业" description="当前持仓的基金尚无可用行业配置数据。" />
-            ) : (
-                <div className="industry-detail-list">
-                    {data.industries.map((industry) => (
-                        <section className="industry-detail-row" key={industry.name}>
-                            <div className="industry-detail-heading">
-                                <strong>{industry.name}</strong>
-                                <span>{formatMoney(industry.value)} · {percentage.format(industry.weight)}%</span>
-                            </div>
-                            <div className="industry-fund-list">
-                                {industry.funds.map((fund) => (
-                                    <div className="industry-fund-row" key={`${industry.name}-${fund.fundCode}`}>
-                                        <span>{fund.fundName} · {fund.fundCode}
-                                            {fund.stocks && <small className="block text-muted-foreground">{fund.stocks.join('、')}</small>}
-                                        </span>
-                                        <span>{formatMoney(fund.value)} · 报告截至 {formatDate(fund.reportDate)}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </section>
-                    ))}
-                </div>
-            )}
-            {data.unknownValue > 0 && (
-                <div className="industry-unknown-detail">
-                    <strong>未知及其他资产 · {formatMoney(data.unknownValue)} · {percentage.format(data.unknownWeight)}%</strong>
-                    <p>包括暂无行业报告或未纳入已披露行业的部分，暂不能进一步分类。</p>
-                </div>
-            )}
-            {data.funds.some((fund) => fund.reportDate === null) && (
-                <section className="industry-detail-row">
-                    <strong>暂无行业报告的基金</strong>
-                    <div className="industry-fund-list">
-                        {data.funds.filter((fund) => fund.reportDate === null).map((fund) => (
-                            <div className="industry-fund-row" key={fund.fundCode}>
-                                <span>{fund.fundName} · {fund.fundCode}</span>
-                                <span>已计入未知及其他资产</span>
-                            </div>
-                        ))}
-                    </div>
-                </section>
-            )}
-        </div>
-    )
 }
 
 function Allocation({ session }: { session: LedgerSession }) {

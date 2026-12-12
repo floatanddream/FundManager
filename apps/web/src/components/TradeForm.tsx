@@ -1,3 +1,4 @@
+import { tradeOptions } from '@/components/trade-options'
 import type { CreateTradeRequest, TradeType } from '@fundmanager/contracts'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -160,22 +161,13 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                         }
                     }}
                 >
-                    <label className={`trade-option ${tradeType === 'buy' ? 'selected' : ''}`}>
-                        <RadioGroupItem value="buy" />
-                        <span>申购</span>
-                    </label>
-                    <label className={`trade-option ${tradeType === 'sell' ? 'selected' : ''}`}>
-                        <RadioGroupItem value="sell" />
-                        <span>赎回</span>
-                    </label>
-                    <label className={`trade-option ${tradeType === 'cash_dividend' ? 'selected' : ''}`}>
-                        <RadioGroupItem value="cash_dividend" />
-                        <span>现金分红</span>
-                    </label>
-                    <label className={`trade-option ${tradeType === 'dividend_reinvestment' ? 'selected' : ''}`}>
-                        <RadioGroupItem value="dividend_reinvestment" />
-                        <span>红利再投</span>
-                    </label>
+                    {tradeOptions.map(({ type, icon: Icon }) => (
+                        <label key={type} className={`trade-option trade-choice ${tradeType === type ? 'selected' : ''}`}>
+                            <RadioGroupItem value={type} className="sr-only" />
+                            <Icon size={16} aria-hidden="true" />
+                            <span>{tradeTypeLabel(type)}</span>
+                        </label>
+                    ))}
                 </RadioGroup>
             )}
             <form className={fund ? 'space-y-4' : 'trade-form'} onSubmit={(event) => void submitTrade(event)}>

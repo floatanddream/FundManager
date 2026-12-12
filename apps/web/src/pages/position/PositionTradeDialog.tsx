@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { tradeOptions } from '@/components/trade-options'
+import { useRef, useState } from 'react'
+import { Menu } from '@base-ui/react/menu'
+import { ChevronDown, Coins } from 'lucide-react'
 import type { PositionResponse, TradeType } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
 import { Button } from '@/components/ui/button'
@@ -15,6 +18,8 @@ export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
 }) {
     const [open, setOpen] = useState(false)
     const [type, setType] = useState<TradeType>('buy')
+    const dividendTrigger = useRef<HTMLButtonElement>(null)
+    const isDividend = type === 'cash_dividend' || type === 'dividend_reinvestment'
     const action = tradeTypeLabel(type)
     const fundName = displayedFundName(position)
 
@@ -24,19 +29,36 @@ export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
                 setOpen(nextOpen)
             }
         }}>
-            <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('buy')}>
-                申购
-            </DialogTrigger>
-            <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('sell')}>
-                赎回
-            </DialogTrigger>
-            <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('cash_dividend')}>
-                现金分红
-            </DialogTrigger>
-            <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('dividend_reinvestment')}>
-                红利再投
-            </DialogTrigger>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" showCloseButton={false}>
+            {tradeOptions.filter(({ type }) => type === 'buy' || type === 'sell').map(({ type, icon: Icon }) => (
+                <DialogTrigger key={type} render={<Button variant="outline" />} onClick={() => setType(type)}>
+                    <Icon aria-hidden="true" />{tradeTypeLabel(type)}
+                </DialogTrigger>
+            ))}
+            <Menu.Root>
+                <Menu.Trigger ref={dividendTrigger} render={<Button variant="outline" />}>
+                    <Coins aria-hidden="true" />分红<ChevronDown aria-hidden="true" />
+                </Menu.Trigger>
+                <Menu.Portal>
+                    <Menu.Positioner sideOffset={6} className="z-50">
+                        <Menu.Popup className="min-w-36 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
+                            {tradeOptions.filter(({ type }) => type === 'cash_dividend' || type === 'dividend_reinvestment')
+                                .map(({ type, icon: Icon }) => (
+                                    <Menu.Item key={type}
+                                        className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm
+                                            outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                                        onClick={() => {
+                                            setType(type)
+                                            setOpen(true)
+                                        }}>
+                                        <Icon aria-hidden="true" size={16} />{tradeTypeLabel(type)}
+                                    </Menu.Item>
+                                ))}
+                        </Menu.Popup>
+                    </Menu.Positioner>
+                </Menu.Portal>
+            </Menu.Root>
+            <DialogContent finalFocus={isDividend ? dividendTrigger : undefined}
+                className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>
                     <DialogTitle>记录{action}</DialogTitle>
                     <DialogDescription>{fundName} · {position.fundCode}</DialogDescription>

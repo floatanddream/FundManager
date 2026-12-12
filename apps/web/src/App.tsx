@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AssetSummaryResponse } from '@fundmanager/contracts'
 import { AppLayout } from '@/app/AppLayout'
@@ -6,10 +7,12 @@ import type { RecordTrade } from '@/components/TradeForm'
 import { AssetsPage } from '@/pages/AssetsPage'
 import { ConnectLedgerPage } from '@/pages/ConnectLedgerPage'
 import { LedgerPage } from '@/pages/LedgerPage'
-import { PositionPage } from '@/pages/position/PositionPage'
 import { prepareLedger, useLedger } from '@/queries/ledger'
 import { useSession, type LedgerSession } from '@/stores/session'
 import './App.css'
+
+const PositionPage = lazy(() => import('@/pages/position/PositionPage')
+    .then((module) => ({ default: module.PositionPage })))
 
 const emptyAssets: AssetSummaryResponse = {
     positions: [],
@@ -89,22 +92,24 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
                 {...orderActions}
             />
             {route.page === 'position' ? (
-                <PositionPage
-                    key={route.fundCode}
-                    detail={position.data ?? null}
-                    profitHistory={profitHistory.data ?? null}
-                    profitHistoryLoading={profitHistory.isPending}
-                    profitHistoryError={profitHistory.error?.message}
-                    session={session}
-                    fundCode={route.fundCode}
-                    position={currentPosition}
-                    loading={position.isPending}
-                    onOpenLedger={() => navigate({ page: 'ledger' })}
-                    onRecordTrade={recordTrade}
-                    submitting={tradeMutation.isPending}
-                    tradeOrders={(tradeOrders.data ?? []).filter((order) => order.fundCode === route.fundCode)}
-                    {...orderActions}
-                />
+                <Suspense fallback={<div className="loading-state" role="status">正在加载资产详情…</div>}>
+                    <PositionPage
+                        key={route.fundCode}
+                        detail={position.data ?? null}
+                        profitHistory={profitHistory.data ?? null}
+                        profitHistoryLoading={profitHistory.isPending}
+                        profitHistoryError={profitHistory.error?.message}
+                        session={session}
+                        fundCode={route.fundCode}
+                        position={currentPosition}
+                        loading={position.isPending}
+                        onOpenLedger={() => navigate({ page: 'ledger' })}
+                        onRecordTrade={recordTrade}
+                        submitting={tradeMutation.isPending}
+                        tradeOrders={(tradeOrders.data ?? []).filter((order) => order.fundCode === route.fundCode)}
+                        {...orderActions}
+                    />
+                </Suspense>
             ) : null}
         </AppLayout>
     )

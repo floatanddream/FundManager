@@ -1,3 +1,5 @@
+import { Popover } from '@base-ui/react/popover'
+import { CircleHelp } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import type { ProfitTrendQuery, TrendPeriod } from '@fundmanager/contracts'
 import type { LedgerSession } from '@/stores/session'
@@ -37,6 +39,7 @@ export function PositionProfitTrend({ session, fundCode, onSelectDate }: {
     const estimatedUsesCumulative = isEstimated && trend.points.some((point) => point.dailyProfit === null)
     const latest = trend?.points.at(-1)
     const time = latest?.estimatedAt ? clock.format(new Date(latest.estimatedAt)) : null
+    const sameReturn = query.period === 'all' && !isEstimated && trend?.totalProfit === trend?.periodProfit
     const periodName = periods.find((item) => item.value === query.period)?.label
 
     return (
@@ -44,18 +47,39 @@ export function PositionProfitTrend({ session, fundCode, onSelectDate }: {
             <CardHeader className="panel-header trend-header">
                 <div className="trend-totals">
                     <div>
-                        <CardTitle>累计盈亏走势</CardTitle>
-                        <p>{isEstimated ? '盘中估算收益，数据仅供参考' : '按确认净值和已确认交易计算'}</p>
+                        <div className="flex items-center gap-1">
+                            <CardTitle>累计盈亏走势</CardTitle>
+                            <Popover.Root>
+                                <Popover.Trigger render={<Button size="icon-sm" variant="ghost" />}
+                                    aria-label="查看累计盈亏计算说明" className="text-muted-foreground">
+                                    <CircleHelp aria-hidden="true" />
+                                </Popover.Trigger>
+                                <Popover.Portal>
+                                    <Popover.Positioner sideOffset={6} className="z-50">
+                                        <Popover.Popup className="w-64 max-w-[88vw] rounded-lg border bg-popover p-4 text-sm shadow-lg">
+                                            <Popover.Title className="mb-1 font-medium">累计盈亏</Popover.Title>
+                                            <Popover.Description className="text-muted-foreground">
+                                                持有盈亏与已实现盈亏之和，含分红。
+                                                {isEstimated ? '盘中数据按估值计算。' : '按确认净值和已确认交易计算。'}
+                                            </Popover.Description>
+                                        </Popover.Popup>
+                                    </Popover.Positioner>
+                                </Popover.Portal>
+                            </Popover.Root>
+                        </div>
+                        {isEstimated && <p>盘中估算收益，数据仅供参考</p>}
                     </div>
                     <div className="trend-summary">
                         <div>
                             <span>持有以来累计盈亏</span>
                             <ProfitAmount value={trend?.totalProfit} />
                         </div>
-                        <div>
-                            <span>{isEstimated ? '预估日收益' : `${periodName}收益`}</span>
-                            <ProfitAmount value={trend?.periodProfit} />
-                        </div>
+                        {!sameReturn && (
+                            <div>
+                                <span>{isEstimated ? '预估日收益' : `${periodName}收益`}</span>
+                                <ProfitAmount value={trend?.periodProfit} />
+                            </div>
+                        )}
                     </div>
                 </div>
                 <TrendControls query={query} periods={periods.map((item) => item.value)} onChange={setQuery} allLabel="持有以来" />

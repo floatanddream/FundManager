@@ -2,6 +2,7 @@ import type { CreateTradeRequest, TradeListItem, TradeResponse } from '@fundmana
 import { useState, type FormEvent } from 'react'
 import { CircleAlert, History, Pencil, Trash2 } from 'lucide-react'
 import type { ApiFailure } from '@/api/client'
+import { IconButton } from '@/components/ui/icon-button'
 import { Button } from '@/components/ui/button'
 import {
     Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle
@@ -20,23 +21,24 @@ export function TradeActions({ trade }: { trade: TradeListItem }) {
         <>
             <div className="flex gap-1">
                 {!trade.voided ? (
-                    <Button type="button" variant="ghost" size="sm" title="修正交易"
+                    <IconButton
                         aria-label={`修正${tradeTypeLabel(trade.type)}`}
                         onClick={() => setAction({ trade, mode: 'edit' })}>
                         <Pencil aria-hidden="true" size={15} />
-                    </Button>
+                    </IconButton>
                 ) : null}
                 {!trade.voided ? (
-                    <Button type="button" variant="ghost" size="sm" title="作废交易"
+                    <IconButton
+                        className="hover:bg-destructive/10 hover:text-destructive focus-visible:text-destructive"
                         aria-label={`作废${tradeTypeLabel(trade.type)}`}
                         onClick={() => setAction({ trade, mode: 'void' })}>
                         <Trash2 aria-hidden="true" size={15} />
-                    </Button>
+                    </IconButton>
                 ) : null}
-                <Button type="button" variant="ghost" size="sm" title="修改记录"
+                <IconButton
                     aria-label="查看修改记录" onClick={() => setAction({ trade, mode: 'history' })}>
                     <History aria-hidden="true" size={15} />
-                </Button>
+                </IconButton>
             </div>
             {action && <TradeActionDialog {...action} close={() => setAction(null)} />}
         </>

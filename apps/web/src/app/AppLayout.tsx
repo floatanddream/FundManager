@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ArrowLeft, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react'
 import type { PositionResponse } from '@fundmanager/contracts'
 import { navigate, type Route } from '@/app/routes'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { displayedFundName } from '@/lib/format'
 
@@ -70,14 +70,12 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                 <header className="topbar">
                     <div className="page-heading">
                         {route.page === 'position' ? (
-                            <Button
-                                variant="ghost"
-                                size="icon"
+                            <IconButton
                                 aria-label="返回我的资产"
                                 onClick={() => navigate({ page: 'assets' })}
                             >
                                 <ArrowLeft aria-hidden="true" />
-                            </Button>
+                            </IconButton>
                         ) : null}
                         <div>
                             <h1>{activeLabel}</h1>
@@ -88,15 +86,15 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                     </div>
                     <div className="topbar-actions">
                         <div className="data-status"><span />账本数据</div>
-                        <Button
+                        <IconButton
                             variant="outline"
-                            size="sm"
+                            aria-label={refreshing ? '正在刷新账本' : '刷新账本'}
+                            aria-busy={refreshing}
                             onClick={() => void refreshData()}
                             disabled={refreshing}
                         >
                             <RefreshCw aria-hidden="true" className={refreshing ? 'spin' : ''} />
-                            刷新
-                        </Button>
+                        </IconButton>
                     </div>
                 </header>
 

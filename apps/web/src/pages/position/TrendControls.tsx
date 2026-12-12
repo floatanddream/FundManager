@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { FundPeriod, TrendPeriod, TrendInterval } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { NativeSelect } from '@/components/ui/native-select'
 
 const intervals = { day: '日', week: '周', month: '月', year: '年' } as const
 const labels = {
@@ -36,22 +37,22 @@ export function TrendControls<P extends TrendPeriod | FundPeriod>({ query, perio
 
     return (
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <div className="period-options" role="group" aria-label="走势范围">
+            <NativeSelect
+                aria-label="走势范围"
+                value={editing ? 'custom' : query.period}
+                onChange={(event) => {
+                    const period = periods.find((item) => item === event.target.value)
+                    if (!period) return
+                    setEditing(period === 'custom')
+                    if (period !== 'custom') onChange({ period, interval: query.interval })
+                }}
+            >
                 {periods.map((period) => (
-                    <Button
-                        key={period}
-                        size="sm"
-                        variant="ghost"
-                        aria-pressed={editing ? period === 'custom' : query.period === period}
-                        onClick={() => {
-                            setEditing(period === 'custom')
-                            if (period !== 'custom') onChange({ period, interval: query.interval })
-                        }}
-                    >
+                    <option key={period} value={period}>
                         {period === 'all' ? allLabel : labels[period]}
-                    </Button>
+                    </option>
                 ))}
-            </div>
+            </NativeSelect>
             {query.period !== 'today' && (
                 <div className="period-options" role="group" aria-label="数据粒度">
                     {(Object.keys(intervals) as TrendInterval[]).map((interval) => (

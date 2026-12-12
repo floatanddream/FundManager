@@ -81,11 +81,21 @@ function buildChartOption(
     chartPoints: Point[], values: (number | null)[], trendInterval: TrendInterval, dark: boolean, metric: Metric
 ): EChartsCoreOption {
     const isPrice = metric === 'nav' || metric === 'cumulativeNav'
+    const numbers = values.filter((value) => value !== null)
+    const max = Math.max(...numbers)
+    const min = Math.min(...numbers)
+    const positive = max > 0
+    const negative = min < 0
+    const crossesZero = !isPrice && positive && negative
+    const gain = '#df484a'
+    const loss = '#15926d'
     const axisText = (value: number) => isPrice ? unitPrice.format(value)
         : metric === 'money' ? formatMoney(value) : `${formatProfit(value)}%`
     const colorScheme = dark
         ? { text: '#94a3b8', border: '#334155', tooltip: '#111827', tooltipText: '#e2e8f0' }
         : { text: '#52627a', border: '#dbe3ef', tooltip: '#ffffff', tooltipText: '#172033' }
+
+    const color = isPrice ? '#438cdd' : positive ? gain : negative ? loss : colorScheme.text
 
     return {
         animation: false,
@@ -118,19 +128,20 @@ function buildChartOption(
         },
         yAxis: {
             type: 'value',
-            scale: isPrice,
+            scale: true,
+            minInterval: isPrice ? undefined : 0.01,
             axisLabel: { color: colorScheme.text, formatter: axisText },
             axisLine: { show: false },
             axisTick: { show: false },
             splitLine: { lineStyle: { color: colorScheme.border, opacity: 0.55 } },
         },
-        visualMap: isPrice ? [] : {
+        // 使用有限区间，让 ECharts 在零点生成正确的分段渐变。
+        visualMap: !crossesZero ? [] : {
             show: false,
             dimension: 1,
             pieces: [
-                { lt: 0, color: '#15926d' },
-                { gte: 0, lte: 0, color: colorScheme.text },
-                { gt: 0, color: '#df484a' },
+                { gte: min, lt: 0, color: loss },
+                { gte: 0, lte: max, color: gain },
             ],
         },
         series: [{
@@ -139,14 +150,10 @@ function buildChartOption(
             smooth: false,
             showSymbol: chartPoints.length <= 12,
             symbolSize: 8,
-            lineStyle: { width: 3, color: isPrice ? '#438cdd' : undefined },
-            areaStyle: {
-                color: {
-                    type: 'linear', x: 0, y: 0, x2: 0, y2: 1,
-                    colorStops: [{ offset: 0, color: 'rgba(96,165,250,0.22)' }, { offset: 1, color: 'rgba(96,165,250,0)' }],
-                },
-            },
-            markLine: isPrice ? undefined : {
+            lineStyle: { width: 3 },
+            itemStyle: crossesZero ? undefined : { color },
+            areaStyle: { opacity: 0.09 },
+            markLine: !crossesZero ? undefined : {
                 silent: true,
                 symbol: 'none',
                 label: { show: false },
