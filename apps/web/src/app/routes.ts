@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 export type Route =
     | { page: 'assets' }
+    | { page: 'funds' }
     | { page: 'ledger' }
     | { page: 'position'; fundCode: string }
 
@@ -14,10 +15,15 @@ function subscribeToHash(listener: () => void) {
     return () => window.removeEventListener('hashchange', listener)
 }
 
+/** 同时订阅页面路径和 hash 内的筛选参数，浏览器前进后退时一起恢复。 */
+export function useRouteHash() {
+    return useSyncExternalStore(subscribeToHash, readHash)
+}
+
 /** 订阅浏览器地址的 hash 变化，供应用切换当前页面。 */
 export function useRoute(): Route {
-    const hash = useSyncExternalStore(subscribeToHash, readHash)
-    const route = hash.slice(1)
+    const route = useRouteHash().slice(1).split('?')[0]
+    if (route === '/funds') return { page: 'funds' }
     if (route.startsWith('/position/')) {
         return { page: 'position', fundCode: decodeURIComponent(route.slice('/position/'.length)) }
     }

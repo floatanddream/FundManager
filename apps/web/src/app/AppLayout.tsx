@@ -1,7 +1,7 @@
 import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import type { ReactNode } from 'react'
-import { ArrowLeft, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react'
+import { ArrowLeft, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw, Search } from 'lucide-react'
 import type { PositionResponse } from '@fundmanager/contracts'
 import { navigate, type Route } from '@/app/routes'
 import { IconButton } from '@/components/ui/icon-button'
@@ -10,6 +10,7 @@ import { displayedFundName } from '@/lib/format'
 
 const navigation = [
     { page: 'assets', label: '我的资产', icon: LayoutDashboard },
+    { page: 'funds', label: '基金查询', icon: Search },
     { page: 'ledger', label: '交易账本', icon: BookOpenText },
 ] as const
 
@@ -31,11 +32,9 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
 
     children: ReactNode
 }) {
-    const activeLabel = route.page === 'position'
-        ? '资产详情'
-        : route.page === 'ledger'
-            ? '交易账本'
-            : '我的资产'
+    const activeLabel = navigation.find((entry) => entry.page === route.page)?.label ?? '资产详情'
+    const fromFunds = window.history.state?.fromFunds === true
+    const source = route.page === 'funds' ? '基金目录' : '账本数据'
     return (
         <div className="app-shell">
             <Sidebar className="sidebar">
@@ -54,7 +53,7 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                                 key={page}
                                 type="button"
                                 className={`nav-link ${route.page === page ? 'is-active' : ''}`}
-                                onClick={() => navigate({ page })}
+                                onClick={() => { if (route.page !== page) navigate({ page }) }}
                             >
                                 <Icon aria-hidden="true" size={19} />
                                 <span>{label}</span>
@@ -77,8 +76,8 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                     <div className="page-heading">
                         {route.page === 'position' ? (
                             <IconButton
-                                aria-label="返回我的资产"
-                                onClick={() => navigate({ page: 'assets' })}
+                                aria-label={fromFunds ? '返回基金查询' : '返回我的资产'}
+                                onClick={() => fromFunds ? window.history.back() : navigate({ page: 'assets' })}
                             >
                                 <ArrowLeft aria-hidden="true" />
                             </IconButton>
@@ -87,14 +86,14 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                             <h1>{activeLabel}</h1>
                             <p>{route.page === 'position' && currentPosition
                                 ? `${displayedFundName(currentPosition)} · ${currentPosition.fundCode}`
-                                : '记录并核对您的基金投资'}</p>
+                                : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
                         </div>
                     </div>
                     <div className="topbar-actions">
-                        <div className="data-status"><span />账本数据</div>
+                        <div className="data-status"><span />{source}</div>
                         <IconButton
                             variant="outline"
-                            aria-label={refreshing ? '正在刷新账本' : '刷新账本'}
+                            aria-label={(refreshing ? '正在刷新' : '刷新') + source}
                             aria-busy={refreshing}
                             onClick={() => void refreshData()}
                             disabled={refreshing}

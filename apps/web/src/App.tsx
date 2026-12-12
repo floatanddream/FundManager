@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import type { AssetSummaryResponse } from '@fundmanager/contracts'
 import { AppLayout } from '@/app/AppLayout'
-import { navigate, useRoute } from '@/app/routes'
+import { navigate, useRoute, type Route } from '@/app/routes'
 import type { RecordTrade } from '@/components/TradeForm'
 import { AssetsPage } from '@/pages/AssetsPage'
 import { ConnectLedgerPage } from '@/pages/ConnectLedgerPage'
@@ -12,6 +12,9 @@ import './App.css'
 
 const LedgerPage = lazy(() => import('@/pages/LedgerPage')
     .then((module) => ({ default: module.LedgerPage })))
+
+const FundsPage = lazy(() => import('@/pages/funds/FundsPage')
+    .then((module) => ({ default: module.FundsPage })))
 
 const PositionPage = lazy(() => import('@/pages/position/PositionPage')
     .then((module) => ({ default: module.PositionPage })))
@@ -29,6 +32,7 @@ const emptyAssets: AssetSummaryResponse = {
 
 /** 先验证账本连接并预载初始数据，再渲染可访问账本的页面。 */
 export default function App() {
+    const route = useRoute()
     const session = useSession((state) => state.session)
     const setSession = useSession((state) => state.setSession)
     const client = useQueryClient()
@@ -36,17 +40,18 @@ export default function App() {
     async function connect(token: string) {
         const next = { id: crypto.randomUUID(), token }
         await prepareLedger(next, client)
-        navigate({ page: 'assets' })
+        if (route.page !== 'funds') navigate({ page: 'assets' })
         setSession(next)
     }
 
     return session
-        ? <ConnectedLedger key={session.id} session={session} />
+        ? <ConnectedLedger key={session.id} session={session} route={route} />
         : <ConnectLedgerPage onConnect={connect} />
 }
 
-function ConnectedLedger({ session }: { session: LedgerSession }) {
-    const route = useRoute()
+function ConnectedLedger({ session, route }: { session: LedgerSession; route: Route }) {
+    const fundQueries = { queryKey: ['ledger', session.id, 'funds'] }
+    const fetchingFunds = useIsFetching(fundQueries)
     // 首次进入账本才加载表单，之后保持挂载以保留未提交的草稿。
     const [visitedLedger, setVisitedLedger] = useState(route.page === 'ledger')
     if (!visitedLedger && route.page === 'ledger') setVisitedLedger(true)
@@ -78,15 +83,20 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
         <AppLayout
             route={route}
             currentPosition={currentPosition}
-            refreshing={refreshing}
+            refreshing={route.page === 'funds' ? fetchingFunds > 0 : refreshing}
             submitting={tradeMutation.isPending || orderActions.orderSubmitting}
-            error={error}
-            refreshData={() => void refresh()}
+            error={route.page === 'funds' ? undefined : error}
+            refreshData={() => void (route.page === 'funds' ? client.invalidateQueries(fundQueries) : refresh())}
             onDisconnect={disconnect}
         >
             {route.page === 'assets'
                 ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} session={session} />
                 : null}
+            {route.page === 'funds' && (
+                <Suspense fallback={<div className="loading-state" role="status">正在加载基金查询…</div>}>
+                    <FundsPage session={session} />
+                </Suspense>
+            )}
             {visitedLedger && (
                 <Suspense fallback={route.page === 'ledger' ? <div className="loading-state" role="status">正在加载交易账本…</div> : null}>
                     <LedgerPage
