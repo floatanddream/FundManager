@@ -1,5 +1,8 @@
 import type {
     AssetSummaryResponse,
+    AssetIndustriesResponse,
+    AllocationResponse,
+    IndustryView,
     ConfirmTradeOrderRequest,
     CreateTradeOrderRequest,
     CreateTradeRequest,
@@ -20,6 +23,11 @@ import { requestJson } from '@/api/client'
 /** 返回当前账本资产汇总，包含持有基金和已实现盈亏。 */
 export function getAssets(token: string, signal?: AbortSignal) {
     return requestJson<AssetSummaryResponse>('/api/assets', token, { signal })
+}
+
+/** 查询当前持仓按基金披露行业配置折算的组合行业分布。 */
+export function getAssetIndustries(token: string, view: IndustryView, signal?: AbortSignal) {
+    return requestJson<AssetIndustriesResponse>('/api/assets/industries?view=' + view, token, { signal })
 }
 
 /** 获取当前账本的已确认交易，顺序沿用服务端返回结果。 */
@@ -134,4 +142,9 @@ export function settleTradeOrder(token: string, id: string) {
     return requestJson<TradeOrderResponse>(`/api/trade-orders/${encodeURIComponent(id)}/settle`, token, {
         method: 'POST',
     }, false)
+}
+
+/** 读取组合按各基金资产报告折算的金额，差额保留负号。 */
+export function getAllocation(token: string, signal?: AbortSignal) {
+    return requestJson<AllocationResponse>('/api/assets/allocation', token, { signal })
 }

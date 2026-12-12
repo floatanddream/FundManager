@@ -76,7 +76,9 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
             refreshData={() => void refresh()}
             onDisconnect={disconnect}
         >
-            {route.page === 'assets' ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} /> : null}
+            {route.page === 'assets'
+                ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} session={session} />
+                : null}
             <LedgerPage
                 trades={tradeData}
                 tradeOrders={tradeOrders.data ?? []}

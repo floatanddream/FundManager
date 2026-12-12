@@ -1,3 +1,4 @@
+import type { IndustryView } from '@fundmanager/contracts'
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
     cancelTradeOrder,
@@ -5,6 +6,8 @@ import {
     createTrade,
     createTradeOrder,
     getAssets,
+    getAssetIndustries,
+    getAllocation,
     getFundPerformance,
     getIntradayHistory,
     getPosition,
@@ -25,6 +28,16 @@ function assetsQuery({ id, token }: LedgerSession) {
         queryKey: ['ledger', id, 'assets'],
         queryFn: ({ signal }) => getAssets(token, signal),
         staleTime: Infinity,
+    })
+}
+
+/** 按账本读取行业分布，交易和净值更新后与资产汇总一起刷新。 */
+export function useAssetIndustries(session: LedgerSession, view: IndustryView) {
+    return useQuery({
+        queryKey: ['ledger', session.id, 'asset-industries', view],
+        queryFn: ({ signal }) => getAssetIndustries(session.token, view, signal),
+        staleTime: 30_000,
+        refetchInterval: (query) => query.state.data?.funds.some((fund) => !fund.reportDate) ? 30_000 : 5 * 60_000,
     })
 }
 
@@ -158,5 +171,14 @@ export function useIntradayHistory(session: LedgerSession, fundCode: string, dat
         queryKey: ['ledger', session.id, 'intraday-history', fundCode, date],
         queryFn: ({ signal }) => getIntradayHistory(session.token, fundCode, date, signal),
         refetchInterval: 5 * 60_000,
+    })
+}
+
+/** 只在资产配置视图查询，跟随账本交易刷新。 */
+export function useAllocation(session: LedgerSession) {
+    return useQuery({
+        queryKey: ['ledger', session.id, 'allocation'],
+        queryFn: ({ signal }) => getAllocation(session.token, signal),
+        refetchInterval: (query) => query.state.data?.funds.some((fund) => !fund.reportDate) ? 30_000 : 5 * 60_000,
     })
 }

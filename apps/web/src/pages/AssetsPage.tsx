@@ -1,6 +1,7 @@
-import { useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useState, type KeyboardEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, BadgeCheck, Clock3, Coins, Search, Wallet } from 'lucide-react'
 import type { AssetSummaryResponse, TradeListItem } from '@fundmanager/contracts'
+import type { LedgerSession } from '@/stores/session'
 import { navigate as changeRoute } from '@/app/routes'
 import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayedFundName, formatDate, formatMoney, formatProfit, percentage, profitClass, tradeTypeLabel } from '@/lib/format'
+
+const IndustryDistribution = lazy(() => import('@/pages/IndustryDistribution')
+    .then((module) => ({ default: module.IndustryDistribution })))
 
 function MetricCard({
     label,
@@ -35,12 +39,14 @@ function MetricCard({
 }
 
 /** 展示账本汇总和最近交易，持仓搜索仅筛选明细列表。 */
-export function AssetsPage({ assets, trades, loading }: {
+export function AssetsPage({ assets, trades, loading, session }: {
     assets: AssetSummaryResponse
 
     trades: TradeListItem[]
 
     loading: boolean
+
+    session: LedgerSession
 }) {
     const recentTrades = trades.filter((trade) => !trade.voided).slice(0, 4)
     const [search, setSearch] = useState('')
@@ -224,20 +230,13 @@ export function AssetsPage({ assets, trades, loading }: {
                 </Card>
 
                 <div className="side-panels">
-                    <Card className="panel-card">
-                        <CardHeader className="panel-header compact-header">
-                            <div>
-                                <CardTitle>行业分布</CardTitle>
-                                <p>按持有基金披露的底层行业汇总</p>
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            <EmptyState
-                                title="行业披露数据尚未接入"
-                                description="当前接口只返回持仓和净值，行业占比暂时无法计算。"
-                            />
-                        </CardContent>
-                    </Card>
+                    <Suspense fallback={
+                        <Card className="panel-card">
+                            <CardContent><div className="loading-state">正在加载行业分布…</div></CardContent>
+                        </Card>
+                    }>
+                        <IndustryDistribution session={session} />
+                    </Suspense>
                     <Card className="panel-card recent-panel">
                         <CardHeader className="panel-header compact-header">
                             <div>
