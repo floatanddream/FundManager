@@ -1,9 +1,11 @@
 import { beijingToday } from '@/lib/format'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { FundPeriod, TrendPeriod, TrendInterval } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { NativeSelect } from '@/components/ui/native-select'
+import { CalendarDays } from 'lucide-react'
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectSeparator } from '@/components/ui/select'
+import { DateRangePicker } from '@/components/ui/date-picker'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const intervals = { day: '日', week: '周', month: '月', year: '年' } as const
 const labels = {
@@ -32,36 +34,42 @@ export function TrendControls<P extends TrendPeriod | FundPeriod>({ query, perio
     const [editing, setEditing] = useState(false)
     const today = beijingToday()
     const [start, setStart] = useState(query.startDate ?? '')
-    const [end, setEnd] = useState(query.endDate ?? today)
+    const [end, setEnd] = useState(query.endDate ?? '')
     const invalid = !start || !end || start > end || end > today
 
     return (
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <NativeSelect
-                aria-label="走势范围"
-                value={editing ? 'custom' : query.period}
-                onChange={(event) => {
-                    const period = periods.find((item) => item === event.target.value)
+            <Select items={{ ...labels, all: allLabel }} value={editing ? 'custom' : query.period}
+                onValueChange={(value) => {
+                    const period = periods.find((item) => item === value)
                     if (!period) return
                     setEditing(period === 'custom')
                     if (period !== 'custom') onChange({ period, interval: query.interval })
-                }}
-            >
-                {periods.map((period) => (
-                    <option key={period} value={period}>
-                        {period === 'all' ? allLabel : labels[period]}
-                    </option>
-                ))}
-            </NativeSelect>
-            {query.period !== 'today' && (
-                <div className="period-options" role="group" aria-label="数据粒度">
-                    {(Object.keys(intervals) as TrendInterval[]).map((interval) => (
-                        <Button key={interval} size="sm" variant="ghost" aria-pressed={query.interval === interval}
-                            onClick={() => onChange({ ...query, interval })}>
-                            {intervals[interval]}
-                        </Button>
+                }}>
+                <SelectTrigger aria-label="走势范围" className="w-36">
+                    <CalendarDays aria-hidden="true" /><SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {periods.map((period) => (
+                        <Fragment key={period}>
+                            {period === 'custom' && <SelectSeparator />}
+                            <SelectItem value={period}>
+                                {period === 'all' ? allLabel : labels[period]}
+                            </SelectItem>
+                        </Fragment>
                     ))}
-                </div>
+                </SelectContent>
+            </Select>
+            {query.period !== 'today' && (
+                <ToggleGroup value={[query.interval]} aria-label="数据粒度" size="sm" className="bg-muted p-1"
+                    onValueChange={([value]) => {
+                        const interval = (Object.keys(intervals) as TrendInterval[]).find((key) => key === value)
+                        if (interval) onChange({ ...query, interval })
+                    }}>
+                    {(Object.keys(intervals) as TrendInterval[]).map((interval) => (
+                        <ToggleGroupItem key={interval} value={interval}>{intervals[interval]}</ToggleGroupItem>
+                    ))}
+                </ToggleGroup>
             )}
             {(editing || query.period === 'custom') && (
                 <form className="flex w-full flex-wrap items-center gap-2" onSubmit={(event) => {
@@ -72,11 +80,10 @@ export function TrendControls<P extends TrendPeriod | FundPeriod>({ query, perio
                         setEditing(false)
                     }
                 }}>
-                    <Input className="w-auto" type="date" aria-label="起始日" value={start} max={today}
-                        onChange={(event) => setStart(event.target.value)} required />
-                    <span>至</span>
-                    <Input className="w-auto" type="date" aria-label="结束日" value={end} min={start} max={today}
-                        onChange={(event) => setEnd(event.target.value)} required />
+                    <DateRangePicker start={start} end={end} max={today} onChange={(from, to) => {
+                        setStart(from)
+                        setEnd(to)
+                    }} />
                     <Button size="sm" type="submit" disabled={invalid}>应用日期</Button>
                     {start && end && invalid && <span className="text-sm text-destructive">起始日不能晚于结束日，且不能超过今天</span>}
                 </form>

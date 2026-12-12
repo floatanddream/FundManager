@@ -1,3 +1,7 @@
+import { Alert } from '@/components/ui/alert'
+import { Label } from '@/components/ui/label'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Field, FieldLabel } from '@/components/ui/field'
 import type { ConfirmTradeOrderRequest, CreateTradeOrderRequest, TradeOrderResponse } from '@fundmanager/contracts'
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CircleAlert } from 'lucide-react'
@@ -85,6 +89,10 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
             setError('请填写有效的申请日期和预计确认日期。')
             return
         }
+        if (expectedDate && expectedDate < date) {
+            setError('预计确认日期不能早于申请日期。')
+            return
+        }
         const common = {
             fundCode: fixedFundCode ?? fundCode.trim(),
             fundName: fixedFundName ?? fundName.trim(),
@@ -127,12 +135,12 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
                             requestKey.current = ''
                         }
                     }}>
-                    <label className={'trade-option ' + (type === 'buy' ? 'selected' : '')}>
+                    <Label className={'trade-option ' + (type === 'buy' ? 'selected' : '')}>
                         <RadioGroupItem value="buy" /><span>申购</span>
-                    </label>
-                    <label className={'trade-option ' + (type === 'sell' ? 'selected' : '')}>
+                    </Label>
+                    <Label className={'trade-option ' + (type === 'sell' ? 'selected' : '')}>
                         <RadioGroupItem value="sell" /><span>赎回</span>
-                    </label>
+                    </Label>
                 </RadioGroup>
             </div>
             <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -153,16 +161,16 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
                     </OrderField>
                 </> : null}
                 <OrderField id={id + '-date'} label="申请日期">
-                    <Input id={id + '-date'} type="date" value={date} onChange={(event) => {
-                        setDate(event.target.value)
+                    <DatePicker id={id + '-date'} value={date} onChange={(next) => {
+                        setDate(next)
                         requestKey.current = ''
                         setError('')
-                    }} required />
+                    }} />
                 </OrderField>
                 <OrderField id={id + '-expected'} label="预计确认日期（选填）">
-                    <Input id={id + '-expected'} type="date" min={date} value={expectedDate}
-                        onChange={(event) => {
-                            setExpectedDate(event.target.value)
+                    <DatePicker id={id + '-expected'} min={date} value={expectedDate} clearable
+                        onChange={(next) => {
+                            setExpectedDate(next)
                             requestKey.current = ''
                             setError('')
                         }} />
@@ -178,7 +186,7 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
                         required />
                 </OrderField>
             </fieldset>
-            {error ? <p className="form-error" role="alert"><CircleAlert aria-hidden="true" size={17} />{error}</p> : null}
+            {error ? <Alert variant="destructive" className="form-error"><CircleAlert aria-hidden="true" size={17} />{error}</Alert> : null}
             <div className="flex justify-end">
                 <Button type="submit" disabled={busy}>{busy ? '正在提交…' : '记录申请'}</Button>
             </div>
@@ -187,7 +195,7 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
 }
 
 function OrderField({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-    return <div className="form-field"><label htmlFor={id}>{label}</label>{children}</div>
+    return <Field className="form-field"><FieldLabel htmlFor={id}>{label}</FieldLabel>{children}</Field>
 }
 
 /** 赎回沿用申请份额，申购按平台确认单填写实际新增份额。 */
@@ -209,7 +217,7 @@ export function ConfirmOrderDialog({ order, submitting, onConfirm }: {
         const navValue = Number(nav)
         const feeValue = Number(fee)
         const shareValue = Number(shares)
-        if (!isValidDate(date) || !isValidDecimal(nav, 8) || navValue <= 0 || !isValidDecimal(fee, 2)) {
+        if (date < order.date || !isValidDate(date) || !isValidDecimal(nav, 8) || navValue <= 0 || !isValidDecimal(fee, 2)) {
             setError('请填写有效的确认日期、成交净值和手续费。')
             return
         }
@@ -243,8 +251,7 @@ export function ConfirmOrderDialog({ order, submitting, onConfirm }: {
                 <form className="space-y-4" onSubmit={(event) => void submit(event)}>
                     <fieldset disabled={submitting} className="grid gap-3">
                         <OrderField id={id + '-date'} label="实际确认日期">
-                            <Input id={id + '-date'} type="date" min={order.date} value={date}
-                                onChange={(event) => setDate(event.target.value)} required />
+                            <DatePicker id={id + '-date'} min={order.date} value={date} onChange={setDate} />
                         </OrderField>
                         {order.type === 'buy' ? <OrderField id={id + '-shares'} label="确认份额">
                             <Input id={id + '-shares'} type="number" min="0.000001" step="0.000001"
@@ -259,7 +266,9 @@ export function ConfirmOrderDialog({ order, submitting, onConfirm }: {
                                 value={fee} onChange={(event) => setFee(event.target.value)} required />
                         </OrderField>
                     </fieldset>
-                    {error ? <p className="form-error" role="alert"><CircleAlert aria-hidden="true" size={17} />{error}</p> : null}
+                    {error ? <Alert variant="destructive" className="form-error">
+                        <CircleAlert aria-hidden="true" size={17} />{error}
+                    </Alert> : null}
                     <DialogFooter>
                         <DialogClose render={<Button type="button" variant="outline" disabled={submitting} />}>取消</DialogClose>
                         <Button type="submit" disabled={submitting}>{submitting ? '正在确认…' : '确认并记账'}</Button>

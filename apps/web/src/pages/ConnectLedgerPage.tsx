@@ -1,3 +1,4 @@
+import { Label } from '@/components/ui/label'
 import { useState, type FormEvent } from 'react'
 import { Landmark, LockKeyhole, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -38,7 +39,7 @@ export function ConnectLedgerPage({ onConnect }: { onConnect: (token: string) =>
                 </CardHeader>
                 <CardContent>
                     <form className="connect-form" onSubmit={connectLedger}>
-                        <label htmlFor="ledger-token">访问令牌</label>
+                        <Label htmlFor="ledger-token">访问令牌</Label>
                         <Input
                             id="ledger-token"
                             type="password"

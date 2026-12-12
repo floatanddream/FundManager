@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import type { TradeListItem } from '@fundmanager/contracts'
 import { TableCell } from '@/components/ui/table'
 import { formatMoney, formatQuantity, tradeTypeLabel, unitPrice } from '@/lib/format'
@@ -7,9 +8,9 @@ export function TradeRecordCells({ trade }: { trade: TradeListItem }) {
     return (
         <>
             <TableCell>
-                <span className={`trade-pill ${trade.type}`}>
+                <Badge variant="secondary" className={`trade-pill ${trade.type}`}>
                     {tradeTypeLabel(trade.type)}
-                </span>
+                </Badge>
             </TableCell>
             <TableCell className="numeric-cell">
                 {trade.type === 'cash_dividend' ? '—' : formatQuantity(trade.shares)}

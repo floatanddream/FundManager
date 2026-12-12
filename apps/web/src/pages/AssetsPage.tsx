@@ -1,3 +1,6 @@
+import { Alert } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
+import { Empty } from '@/components/ui/empty'
 import { lazy, Suspense, useState, type KeyboardEvent } from 'react'
 import {
     ArrowDownLeft, ArrowUpRight, BadgeCheck, CalendarDays, ChartNoAxesCombined, ChevronRight,
@@ -69,12 +72,12 @@ export function AssetsPage({ assets, trades, loading, session }: {
                 </div>
             </Card>
             {estimatedPositionCount > 0 ? (
-                <div className="notice notice-estimate">
+                <Alert role="status" className="notice notice-estimate">
                     <Clock3 aria-hidden="true" size={17} />
                     <span>
                         {estimatedPositionCount} 只基金暂按最近交易净值估算市值和持有盈亏。
                     </span>
-                </div>
+                </Alert>
             ) : null}
 
             <section className="asset-layout">
@@ -93,7 +96,7 @@ export function AssetsPage({ assets, trades, loading, session }: {
                     </CardHeader>
                     <CardContent className="table-container">
                         {loading ? (
-                            <div className="loading-state"><span className="spinner" />正在读取账本…</div>
+                            <div className="loading-state"><Spinner />正在读取账本…</div>
                         ) : filteredPositions.length === 0 ? (
                             <EmptyState
                                 title={search ? '没有找到匹配基金' : '账本里还没有持仓'}
@@ -193,7 +196,7 @@ export function AssetsPage({ assets, trades, loading, session }: {
                 <div className="side-panels">
                     <Suspense fallback={
                         <Card className="panel-card">
-                            <CardContent><div className="loading-state">正在加载行业分布…</div></CardContent>
+                            <CardContent><div className="loading-state"><Spinner />正在加载行业分布…</div></CardContent>
                         </Card>
                     }>
                         <IndustryDistribution session={session} />
@@ -207,7 +210,7 @@ export function AssetsPage({ assets, trades, loading, session }: {
                         </CardHeader>
                         <CardContent>
                             {recentTrades.length === 0 ? (
-                                <div className="small-empty">暂无交易记录</div>
+                                <Empty className="small-empty">暂无交易记录</Empty>
                             ) : (
                                 <div className="recent-list">
                                     {recentTrades.map((trade) => (

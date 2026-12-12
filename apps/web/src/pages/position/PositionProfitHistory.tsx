@@ -1,3 +1,6 @@
+import { Alert } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Fragment, useEffect, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { ProfitHistoryResponse, ProfitHistoryRow, TradeListItem } from '@fundmanager/contracts'
@@ -49,23 +52,23 @@ export function PositionProfitHistory({
     }, [open, selected])
 
     return (
-        <Card className="panel-card position-history-card">
+        <Collapsible open={open} onOpenChange={onOpenChange} render={<Card className="panel-card position-history-card" />}>
             <CardHeader className="panel-header">
                 <CardTitle>每日收益明细</CardTitle>
-                <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => onOpenChange(!open)}>
+                <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
                     {open ? '收起' : error ? '读取失败' : history?.status === 'pending' ? '净值补齐中' : historyLabel}
                     <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : ''} />
-                </Button>
+                </CollapsibleTrigger>
             </CardHeader>
-            {open && <CardContent className="table-container">
-                {error ? <div className="notice notice-error mb-4">历史收益读取失败：{error}</div> : null}
+            <CollapsibleContent render={<CardContent className="table-container" />}>
+                {error ? <Alert variant="destructive" className="notice notice-error mb-4">历史收益读取失败：{error}</Alert> : null}
                 {history?.status === 'pending' ? (
-                    <div className="notice notice-estimate mb-4">
+                    <Alert role="status" className="notice notice-estimate mb-4">
                         历史净值尚未补齐，以下明细基于当前已有数据计算，后续补齐后会更新。
-                    </div>
+                    </Alert>
                 ) : null}
                 {loading && !history ? (
-                    <div className="loading-state"><span className="spinner" />正在读取历史净值与收益…</div>
+                    <div className="loading-state"><Spinner />正在读取历史净值与收益…</div>
                 ) : error && !history ? null : visibleRows.length === 0 ? (
                     <EmptyState
                         title={history?.status === 'pending' ? '历史净值正在补齐' : '暂无历史收益明细'}
@@ -134,8 +137,8 @@ export function PositionProfitHistory({
                         ) : null}
                     </>
                 )}
-            </CardContent>}
-        </Card>
+            </CollapsibleContent>
+        </Collapsible>
     )
 }
 

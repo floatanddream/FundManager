@@ -1,9 +1,11 @@
+import { Alert } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
 import { lazy, Suspense, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PositionIntradayEstimate } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { DatePicker } from '@/components/ui/date-picker'
 import { EmptyState } from '@/components/EmptyState'
 import { beijingToday, formatMoney, formatProfit, profitClass, unitPrice } from '@/lib/format'
 import { useIntradayHistory } from '@/queries/ledger'
@@ -37,16 +39,15 @@ export function IntradayHistory({ session, fundCode, estimate }: {
                 <div className="flex flex-wrap items-center gap-2">
                     <Button variant="outline" size="icon" aria-label="上一个交易日" disabled={!data?.previousDate}
                         onClick={() => setDate(data?.previousDate ?? undefined)}><ChevronLeft /></Button>
-                    <Input type="date" className="w-auto" max={today} value={selected} aria-label="盘中估值日期"
-                        onChange={(event) => setDate(event.target.value || undefined)} />
+                    <DatePicker label="盘中估值日期" max={today} value={selected} onChange={setDate} />
                     <Button variant="outline" size="icon" aria-label="下一个交易日" disabled={!data?.nextDate}
                         onClick={() => setDate(data?.nextDate ?? undefined)}><ChevronRight /></Button>
                     <Button variant="ghost" size="sm" onClick={() => setDate(undefined)}>最近交易日</Button>
                 </div>
             </CardHeader>
             <CardContent>
-                {error && <p role="alert">{error.message}</p>}
-                {isPending && <div className="loading-state">正在查询盘中估值…</div>}
+                {error && <Alert variant="destructive" className="form-error">{error.message}</Alert>}
+                {isPending && <div className="loading-state"><Spinner />正在查询盘中估值…</div>}
                 {data && (
                     <div className="trend-summary mb-4">
                         {latest && (

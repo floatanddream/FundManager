@@ -1,6 +1,6 @@
 import { tradeOptions } from '@/components/trade-options'
 import { useRef, useState } from 'react'
-import { Menu } from '@base-ui/react/menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ChevronDown, Coins } from 'lucide-react'
 import type { PositionResponse, TradeType } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
@@ -34,29 +34,23 @@ export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
                     <Icon aria-hidden="true" />{tradeTypeLabel(type)}
                 </DialogTrigger>
             ))}
-            <Menu.Root>
-                <Menu.Trigger ref={dividendTrigger} render={<Button variant="outline" />}>
+            <DropdownMenu>
+                <DropdownMenuTrigger ref={dividendTrigger} render={<Button variant="outline" />}>
                     <Coins aria-hidden="true" />分红<ChevronDown aria-hidden="true" />
-                </Menu.Trigger>
-                <Menu.Portal>
-                    <Menu.Positioner sideOffset={6} className="z-50">
-                        <Menu.Popup className="min-w-36 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
-                            {tradeOptions.filter(({ type }) => type === 'cash_dividend' || type === 'dividend_reinvestment')
-                                .map(({ type, icon: Icon }) => (
-                                    <Menu.Item key={type}
-                                        className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-sm
-                                            outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-                                        onClick={() => {
-                                            setType(type)
-                                            setOpen(true)
-                                        }}>
-                                        <Icon aria-hidden="true" size={16} />{tradeTypeLabel(type)}
-                                    </Menu.Item>
-                                ))}
-                        </Menu.Popup>
-                    </Menu.Positioner>
-                </Menu.Portal>
-            </Menu.Root>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent className="min-w-36">
+                    {tradeOptions.filter(({ type }) => type === 'cash_dividend' || type === 'dividend_reinvestment')
+                        .map(({ type, icon: Icon }) => (
+                            <DropdownMenuItem key={type}
+                                onClick={() => {
+                                    setType(type)
+                                    setOpen(true)
+                                }}>
+                                <Icon aria-hidden="true" size={16} />{tradeTypeLabel(type)}
+                            </DropdownMenuItem>
+                        ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
             <DialogContent finalFocus={isDividend ? dividendTrigger : undefined}
                 className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>

@@ -1,3 +1,5 @@
+import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter } from '@/components/ui/sidebar'
+import { Button } from '@/components/ui/button'
 import type { ReactNode } from 'react'
 import { ArrowLeft, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw } from 'lucide-react'
 import type { PositionResponse } from '@fundmanager/contracts'
@@ -36,35 +38,39 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
             : '我的资产'
     return (
         <div className="app-shell">
-            <aside className="sidebar">
-                <div className="brand-lockup">
+            <Sidebar className="sidebar">
+                <SidebarHeader className="brand-lockup flex-row">
                     <div className="brand-mark"><Landmark aria-hidden="true" /></div>
                     <div>
                         <strong>FundManager</strong>
                         <span>基金账本</span>
                     </div>
-                </div>
-                <nav className="primary-nav" aria-label="主导航">
-                    {navigation.map(({ page, label, icon: Icon }) => (
-                        <button
-                            key={page}
-                            type="button"
-                            className={`nav-link ${route.page === page ? 'is-active' : ''}`}
-                            onClick={() => navigate({ page })}
-                        >
-                            <Icon aria-hidden="true" size={19} />
-                            <span>{label}</span>
-                        </button>
-                    ))}
-                </nav>
-                <div className="sidebar-footer">
+                </SidebarHeader>
+                <SidebarContent>
+                    <nav className="primary-nav" aria-label="主导航">
+                        {navigation.map(({ page, label, icon: Icon }) => (
+                            <Button variant="ghost"
+                                aria-current={route.page === page ? 'page' : undefined}
+                                key={page}
+                                type="button"
+                                className={`nav-link ${route.page === page ? 'is-active' : ''}`}
+                                onClick={() => navigate({ page })}
+                            >
+                                <Icon aria-hidden="true" size={19} />
+                                <span>{label}</span>
+                            </Button>
+                        ))}
+                    </nav>
+                </SidebarContent>
+                <SidebarFooter className="sidebar-footer">
                     <div className="connection-state"><span />账本已连接</div>
-                    <button type="button" className="disconnect-button" disabled={submitting || refreshing} onClick={onDisconnect}>
+                    <Button variant="ghost" type="button" className="disconnect-button"
+                        disabled={submitting || refreshing} onClick={onDisconnect}>
                         <LogOut aria-hidden="true" size={17} />
                         断开连接
-                    </button>
-                </div>
-            </aside>
+                    </Button>
+                </SidebarFooter>
+            </Sidebar>
 
             <main className="main-area">
                 <header className="topbar">

@@ -1,3 +1,7 @@
+import { Alert } from '@/components/ui/alert'
+import { Label } from '@/components/ui/label'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { tradeOptions } from '@/components/trade-options'
 import type { CreateTradeRequest, TradeType } from '@fundmanager/contracts'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
@@ -162,11 +166,11 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                     }}
                 >
                     {tradeOptions.map(({ type, icon: Icon }) => (
-                        <label key={type} className={`trade-option trade-choice ${tradeType === type ? 'selected' : ''}`}>
+                        <Label key={type} className={`trade-option trade-choice ${tradeType === type ? 'selected' : ''}`}>
                             <RadioGroupItem value={type} className="sr-only" />
                             <Icon size={16} aria-hidden="true" />
                             <span>{tradeTypeLabel(type)}</span>
-                        </label>
+                        </Label>
                     ))}
                 </RadioGroup>
             )}
@@ -177,8 +181,8 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                 >
                     {fund ? null : (
                         <>
-                            <div className="form-field">
-                                <label htmlFor={id + '-fund-code'}>基金代码</label>
+                            <Field className="form-field">
+                                <FieldLabel htmlFor={id + '-fund-code'}>基金代码</FieldLabel>
                                 <Input
                                     id={id + '-fund-code'}
                                     value={form.fundCode}
@@ -187,9 +191,9 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                                     autoComplete="off"
                                     required
                                 />
-                            </div>
-                            <div className="form-field">
-                                <label htmlFor={id + '-fund-name'}>基金名称</label>
+                            </Field>
+                            <Field className="form-field">
+                                <FieldLabel htmlFor={id + '-fund-name'}>基金名称</FieldLabel>
                                 <Input
                                     id={id + '-fund-name'}
                                     value={form.fundName}
@@ -206,13 +210,13 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                                 <span id={id + '-name-status'} role="status" className="text-xs text-muted-foreground">
                                     {fundLookupMessage}
                                 </span>
-                            </div>
+                            </Field>
                         </>
                     )}
                     <TradeFieldInputs fields={form} type={tradeType} onChange={updateForm} />
                 </fieldset>
                 {submitError ? (
-                    <div className="form-error" role="alert">
+                    <Alert variant="destructive" className="form-error">
                         <CircleAlert aria-hidden="true" size={17} />
                         <span>{submitError}</span>
                         {lastFailedTrade ? (
@@ -226,7 +230,7 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                                 使用同一请求编号重试
                             </Button>
                         ) : null}
-                    </div>
+                    </Alert>
                 ) : null}
                 {fund ? (
                     <DialogFooter>
@@ -263,21 +267,15 @@ export function TradeFieldInputs({ fields, type, onChange }: {
 
     return (
         <>
-            <div className="form-field">
-                <label htmlFor={id + '-date'}>{type === 'cash_dividend' ? '到账日期' : '确认日期'}</label>
-                <Input
-                    id={id + '-date'}
-                    type="date"
-                    value={fields.date}
-                    onChange={(event) => onChange('date', event.target.value)}
-                    required
-                />
-            </div>
+            <Field className="form-field">
+                <FieldLabel htmlFor={id + '-date'}>{type === 'cash_dividend' ? '到账日期' : '确认日期'}</FieldLabel>
+                <DatePicker id={id + '-date'} value={fields.date} onChange={(date) => onChange('date', date)} />
+            </Field>
             {type !== 'cash_dividend' ? (
-                <div className="form-field">
-                    <label htmlFor={id + '-shares'}>
+                <Field className="form-field">
+                    <FieldLabel htmlFor={id + '-shares'}>
                         {type === 'dividend_reinvestment' ? '确认新增份额' : '确认份额'}
-                    </label>
+                    </FieldLabel>
                     <Input
                         id={id + '-shares'}
                         type="number"
@@ -289,13 +287,13 @@ export function TradeFieldInputs({ fields, type, onChange }: {
                         placeholder="0.000000"
                         required
                     />
-                </div>
+                </Field>
             ) : null}
             {isDividend ? (
-                <div className="form-field">
-                    <label htmlFor={id + '-dividend-amount'}>
+                <Field className="form-field">
+                    <FieldLabel htmlFor={id + '-dividend-amount'}>
                         {type === 'cash_dividend' ? '分红实到账金额' : '实际转投金额'}
-                    </label>
+                    </FieldLabel>
                     <Input
                         id={id + '-dividend-amount'}
                         type="number"
@@ -307,11 +305,11 @@ export function TradeFieldInputs({ fields, type, onChange }: {
                         placeholder="0.00"
                         required
                     />
-                </div>
+                </Field>
             ) : (
                 <>
-                    <div className="form-field">
-                        <label htmlFor={id + '-nav'}>成交单位净值</label>
+                    <Field className="form-field">
+                        <FieldLabel htmlFor={id + '-nav'}>成交单位净值</FieldLabel>
                         <Input
                             id={id + '-nav'}
                             type="number"
@@ -323,9 +321,9 @@ export function TradeFieldInputs({ fields, type, onChange }: {
                             placeholder="0.00000000"
                             required
                         />
-                    </div>
-                    <div className="form-field">
-                        <label htmlFor={id + '-fee'}>手续费</label>
+                    </Field>
+                    <Field className="form-field">
+                        <FieldLabel htmlFor={id + '-fee'}>手续费</FieldLabel>
                         <Input
                             id={id + '-fee'}
                             type="number"
@@ -336,7 +334,7 @@ export function TradeFieldInputs({ fields, type, onChange }: {
                             onChange={(event) => onChange('fee', event.target.value)}
                             required
                         />
-                    </div>
+                    </Field>
                 </>
             )}
         </>

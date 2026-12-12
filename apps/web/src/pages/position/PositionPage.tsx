@@ -1,3 +1,7 @@
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useState } from 'react'
 import {
     Activity, BadgeCheck, BookOpenText, CalendarDays, ChartCandlestick, ChartNoAxesCombined,
@@ -72,16 +76,14 @@ export function PositionPage({
     onSettleOrder: UpdateOrder
     orderSubmitting: boolean
 }) {
-    const [showMetrics, setShowMetrics] = useState(false)
     const [showAllTrades, setShowAllTrades] = useState(false)
     const [showHistory, setShowHistory] = useState(false)
     const [filters, setFilters] = useState<LedgerFilterState>(emptyLedgerFilters)
     const [selectedHistoryDate, setSelectedHistoryDate] = useState<string | null>(null)
-    const [view, setView] = useState<typeof views[number]['name']>('个人盈亏')
     const activePosition = detail?.position ?? position
 
     if (loading) {
-        return <div className="loading-state detail-loading"><span className="spinner" />正在读取基金资产…</div>
+        return <div className="loading-state detail-loading"><Spinner />正在读取基金资产…</div>
     }
 
     if (!activePosition) {
@@ -159,14 +161,13 @@ export function PositionPage({
                         </div>
                     </div>
                 </div>
-                <Button variant="ghost" size="sm" className="justify-self-start" aria-expanded={showMetrics}
-                    onClick={() => setShowMetrics(!showMetrics)}>
-                    <ListCollapse aria-hidden="true" />
-                    {showMetrics ? '收起持仓明细' : '持仓明细'}
-                    <ChevronDown aria-hidden="true" className={showMetrics ? 'rotate-180' : ''} />
-                </Button>
-                {showMetrics && (
-                    <div className="position-metrics position-breakdown border-t pt-4">
+                <Collapsible>
+                    <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group" />}>
+                        <ListCollapse aria-hidden="true" />
+                        持仓明细
+                        <ChevronDown aria-hidden="true" className="group-aria-expanded:rotate-180" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="position-metrics position-breakdown mt-3 border-t pt-4">
                         <div><span>持有份额</span><strong>{formatQuantity(activePosition.shares)}</strong></div>
                         <div><span>可用份额</span><strong>{formatQuantity(activePosition.availableShares)}</strong></div>
                         <div><span>持仓成本</span><strong>{formatMoney(activePosition.cost)}</strong></div>
@@ -181,27 +182,31 @@ export function PositionPage({
                                 {formatProfit(activePosition.realizedProfit)}
                             </strong>
                         </div>
-                    </div>
-                )}
+                    </CollapsibleContent>
+                </Collapsible>
             </Card>
 
-            <section aria-label="走势" className="grid min-w-0 gap-3">
-                <div className="trend-switch" role="group" aria-label="切换走势">
+            <Tabs defaultValue="个人盈亏" className="min-w-0 gap-[18px]">
+                <TabsList className="segmented-tabs" aria-label="切换走势">
                     {views.map(({ name, icon: Icon }) => (
-                        <Button key={name} variant="ghost" aria-pressed={view === name} onClick={() => setView(name)}>
+                        <TabsTrigger key={name} value={name}>
                             <Icon aria-hidden="true" />{name}
-                        </Button>
+                        </TabsTrigger>
                     ))}
-                </div>
-                {view === '个人盈亏' && (
+                </TabsList>
+                <TabsContent value="个人盈亏">
                     <PositionProfitTrend session={session} fundCode={fundCode} onSelectDate={(date) => {
                         setShowHistory(true)
                         setSelectedHistoryDate(date)
                     }} />
-                )}
-                {view === '基金走势' && <FundPerformance session={session} fundCode={fundCode} />}
-                {view === '盘中估值' && <IntradayHistory session={session} fundCode={fundCode} estimate={detail?.intradayEstimate} />}
-            </section>
+                </TabsContent>
+                <TabsContent value="基金走势">
+                    <FundPerformance session={session} fundCode={fundCode} />
+                </TabsContent>
+                <TabsContent value="盘中估值">
+                    <IntradayHistory session={session} fundCode={fundCode} estimate={detail?.intradayEstimate} />
+                </TabsContent>
+            </Tabs>
 
             <PositionProfitHistory
                 key={activePosition.fundCode}
@@ -268,7 +273,7 @@ export function PositionPage({
                                     <TableRow key={trade.id} className={trade.voided ? 'opacity-60' : undefined}>
                                         <TableCell>{formatDate(trade.date)}</TableCell>
                                         <TradeRecordCells trade={trade} />
-                                        <TableCell>{tradeStatusLabel(trade, statuses)}</TableCell>
+                                        <TableCell><Badge variant="secondary">{tradeStatusLabel(trade, statuses)}</Badge></TableCell>
                                         <TableCell><TradeActions trade={trade} /></TableCell>
                                     </TableRow>
                                 ))}

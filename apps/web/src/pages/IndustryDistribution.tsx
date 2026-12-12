@@ -1,3 +1,9 @@
+import { Alert } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { init, use as echartsUse } from 'echarts/core'
 import { PieChart } from 'echarts/charts'
@@ -27,28 +33,32 @@ interface ChartSlice {
 
 /** 将各基金最新披露的行业权重按当前市值加权展示。 */
 export function IndustryDistribution({ session }: { session: LedgerSession }) {
-    const [tab, setTab] = useState('持仓穿透')
     const [period, setPeriod] = useState<'full' | 'latest'>('full')
     return (
-        <Card className="panel-card">
-            <div className="period-options mx-4 self-start" role="group" aria-label="组合分析">
-                {['持仓穿透', '行业分布', '资产配置'].map((name) => (
-                    <Button key={name} size="sm" variant="ghost" aria-pressed={tab === name} onClick={() => setTab(name)}>
-                        {name}
-                    </Button>
-                ))}
-            </div>
-            {tab === '持仓穿透' && (
-                <div className="mx-4 flex flex-wrap gap-1" role="group" aria-label="持仓报告范围">
-                    <Button size="sm" variant={period === 'full' ? 'secondary' : 'ghost'}
-                        aria-pressed={period === 'full'} onClick={() => setPeriod('full')}>最近完整持仓</Button>
-                    <Button size="sm" variant={period === 'latest' ? 'secondary' : 'ghost'}
-                        aria-pressed={period === 'latest'} onClick={() => setPeriod('latest')}>最新季度</Button>
-                </div>
-            )}
-            {tab === '资产配置' ? <Allocation session={session} /> : (
-                <IndustryChart session={session} view={tab === '持仓穿透' ? period : 'official'} />
-            )}
+        <Card className="panel-card industry-panel">
+            <Tabs defaultValue="持仓穿透" className="gap-4">
+                <CardContent>
+                    <TabsList className="segmented-tabs" aria-label="组合分析">
+                        {['持仓穿透', '行业分布', '资产配置'].map((name) => (
+                            <TabsTrigger key={name} value={name} className="text-xs">{name}</TabsTrigger>
+                        ))}
+                    </TabsList>
+                </CardContent>
+                <TabsContent value="持仓穿透" className="space-y-4">
+                    <CardContent>
+                        <ToggleGroup className="segmented-tabs" value={[period]} size="sm" aria-label="持仓报告范围"
+                            onValueChange={([next]) => {
+                                if (next === 'full' || next === 'latest') setPeriod(next)
+                            }}>
+                            <ToggleGroupItem value="full">最近完整持仓</ToggleGroupItem>
+                            <ToggleGroupItem value="latest">最新季度</ToggleGroupItem>
+                        </ToggleGroup>
+                    </CardContent>
+                    <IndustryChart session={session} view={period} />
+                </TabsContent>
+                <TabsContent value="行业分布" className="space-y-4"><IndustryChart session={session} view="official" /></TabsContent>
+                <TabsContent value="资产配置"><Allocation session={session} /></TabsContent>
+            </Tabs>
         </Card>
     )
 }
@@ -106,9 +116,9 @@ function IndustryChart({ session, view }: { session: LedgerSession; view: Indust
             </CardHeader>
             <CardContent>
                 {isPending ? (
-                    <div className="loading-state"><span className="spinner" />正在读取行业分布…</div>
+                    <div className="loading-state"><Spinner />正在读取行业分布…</div>
                 ) : error && !data ? (
-                    <div className="notice notice-error" role="alert">行业分布读取失败：{error.message}</div>
+                    <Alert variant="destructive" className="notice notice-error">行业分布读取失败：{error.message}</Alert>
                 ) : !data || data.totalValue <= 0 || data.funds.length === 0 ? (
                     <EmptyState title="暂无持仓行业分布" description="记录已确认申购并取得净值后，行业分布会显示在这里。" />
                 ) : !data.industries.length ? (
@@ -116,7 +126,7 @@ function IndustryChart({ session, view }: { session: LedgerSession; view: Indust
                         description={view === 'full' ? '可切换至最新季度查看已披露的持股。' : '等待采集报告或更新行业分类。'} />
                 ) : (
                     <>
-                        {error && <div className="notice notice-error" role="alert">刷新行业分布失败，当前显示已有数据：{error.message}</div>}
+                        {error && <Alert variant="destructive" className="notice notice-error">刷新行业分布失败，当前显示已有数据：{error.message}</Alert>}
                         {view !== 'official' && <p className="mb-3 text-xs text-muted-foreground">
                             {view === 'full' ? '按最近可核对的半年报或年报计算。' : '只统计最新季度披露的股票，可能仅含前十大重仓股。'}
                             未匹配股票与非股票资产计入未知及其他。
@@ -180,8 +190,8 @@ function Allocation({ session }: { session: LedgerSession }) {
     const { data, error } = useAllocation(session)
     return (
         <CardContent className="grid gap-4">
-            {error && <p role="alert">{error.message}</p>}
-            {!data && !error && <div className="loading-state">正在读取资产配置…</div>}
+            {error && <Alert variant="destructive" className="form-error">{error.message}</Alert>}
+            {!data && !error && <div className="loading-state"><Spinner />正在读取资产配置…</div>}
             {data && !data.totalValue && <EmptyState title="暂无持仓" description="持有基金后可查看资产配置。" />}
             {data && data.totalValue > 0 && (
                 <>
@@ -194,14 +204,19 @@ function Allocation({ session }: { session: LedgerSession }) {
                         </div>
                     ))}
                     <p className="text-xs text-muted-foreground">按净值比例折算。其他资产及负债净额为倒算差额，可能为负。</p>
-                    <details>
-                        <summary className="cursor-pointer text-sm">各基金报告期</summary>
-                        {data.funds.map((fund) => (
-                            <p key={fund.fundCode} className="mt-2 text-xs text-muted-foreground">
-                                {fund.fundName} · {fund.fundCode} · {fund.reportDate ? formatDate(fund.reportDate) : '暂无报告'}
-                            </p>
-                        ))}
-                    </details>
+                    <Collapsible>
+                        <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+                            各基金报告期
+                            <ChevronDown aria-hidden="true" className="in-aria-expanded:rotate-180" />
+                        </CollapsibleTrigger>
+                        <CollapsibleContent>
+                            {data.funds.map((fund) => (
+                                <p key={fund.fundCode} className="mt-2 text-xs text-muted-foreground">
+                                    {fund.fundName} · {fund.fundCode} · {fund.reportDate ? formatDate(fund.reportDate) : '暂无报告'}
+                                </p>
+                            ))}
+                        </CollapsibleContent>
+                    </Collapsible>
                 </>
             )}
         </CardContent>

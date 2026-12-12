@@ -31,7 +31,8 @@ FundManager 是一套**设计哲学为轻量化、快速开发、快速响应变
 
 #### 前端 Web
 - 采用 React、TypeScript 和 Vite，使用浏览器原生 `fetch` 调用后端 API。界面使用 shadcn/ui 和 Tailwind CSS，按需引入表格、表单、弹窗和侧边栏等组件。Apache ECharts 绘制盈亏走势、行业分布和 K 线。
-- Web 业务页面必须使用项目配置的 shadcn/ui 组件。按钮、输入框、卡片和数据表格等已有组件直接复用，布局和响应式样式可使用 Tailwind CSS。
+- Web 业务页面必须使用项目配置的 shadcn/ui 组件。已有组件直接复用，缺少时按需引入，不得自行使用原生控件替代。
+- Base UI 底层组件统一在 `apps/web/src/components/ui/` 中封装，业务页面和业务组件不得直接引用。普通语义化 HTML 标签可保留，布局和响应式样式可使用 Tailwind CSS。
 
 #### 后端
 - 采用 Node.js、TypeScript 和 Fastify，提供 REST JSON API，负责账本、收益计算和预警处理。

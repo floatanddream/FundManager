@@ -1,3 +1,8 @@
+import { Alert } from '@/components/ui/alert'
+import { Spinner } from '@/components/ui/spinner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ChevronDown } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import type { FundPerformanceQuery, FundNavPoint } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
@@ -47,16 +52,18 @@ export function FundPerformance({ session, fundCode }: {
                 <TrendControls periods={periods} allLabel="成立以来" query={query} onChange={setQuery} />
             </CardHeader>
             <CardContent>
-                <div className="period-options mb-3 w-fit" role="group" aria-label="净值类型">
-                    <Button size="sm" variant="ghost" aria-pressed={metric === 'nav'} onClick={() => setMetric('nav')}>单位净值</Button>
-                    <Button size="sm" variant="ghost" aria-pressed={metric === 'cumulativeNav'}
-                        onClick={() => setMetric('cumulativeNav')}>累计净值</Button>
-                </div>
+                <ToggleGroup value={[metric]} size="sm" className="mb-3 bg-muted p-1" aria-label="净值类型"
+                    onValueChange={([next]) => {
+                        if (next === 'nav' || next === 'cumulativeNav') setMetric(next)
+                    }}>
+                    <ToggleGroupItem value="nav">单位净值</ToggleGroupItem>
+                    <ToggleGroupItem value="cumulativeNav">累计净值</ToggleGroupItem>
+                </ToggleGroup>
                 {data?.source === 'local' && (
-                    <p className="notice notice-estimate">采集器暂不可用，仅展示本地已保存的单位净值，历史可能不完整。</p>
+                    <Alert role="status" className="notice notice-estimate">采集器暂不可用，仅展示本地已保存的单位净值，历史可能不完整。</Alert>
                 )}
-                {error && <p role="alert">{error.message}</p>}
-                {isPending ? <div className="loading-state">正在读取基金历史净值…</div> : !data ? null : !available.length ? (
+                {error && <Alert variant="destructive" className="form-error">{error.message}</Alert>}
+                {isPending ? <div className="loading-state"><Spinner />正在读取基金历史净值…</div> : !data ? null : !available.length ? (
                     <EmptyState title={points.length ? '该区间暂无累计净值' : '所选区间没有净值记录'}
                         description="可切换净值类型或调整日期范围。" />
                 ) : available.length === 1 ? (
@@ -75,33 +82,40 @@ export function FundPerformance({ session, fundCode }: {
 function NavTable({ points }: { points: FundNavPoint[] }) {
     const [count, setCount] = useState(10)
     return (
-        <details className="mt-4">
-            <summary className="cursor-pointer text-sm">查看历史净值 · {points.length} 个数据点</summary>
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>净值日期</TableHead>
-                        <TableHead className="numeric-cell">单位净值</TableHead>
-                        <TableHead className="numeric-cell">累计净值</TableHead>
-                        <TableHead className="numeric-cell">当日涨跌幅</TableHead>
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {points.slice(-count).reverse().map((point) => (
-                        <TableRow key={point.date}>
-                            <TableCell>{formatDate(point.date)}</TableCell>
-                            <TableCell className="numeric-cell">{unitPrice.format(point.nav)}</TableCell>
-                            <TableCell className="numeric-cell">
-                                {point.cumulativeNav === null ? '--' : unitPrice.format(point.cumulativeNav)}
-                            </TableCell>
-                            <TableCell className={`numeric-cell ${point.changePercent === null ? '' : profitClass(point.changePercent)}`}>
-                                {point.changePercent === null ? '--' : formatProfit(point.changePercent) + '%'}
-                            </TableCell>
+        <Collapsible className="mt-4">
+            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+                查看历史净值 · {points.length} 个数据点
+                <ChevronDown aria-hidden="true" className="in-aria-expanded:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>净值日期</TableHead>
+                            <TableHead className="numeric-cell">单位净值</TableHead>
+                            <TableHead className="numeric-cell">累计净值</TableHead>
+                            <TableHead className="numeric-cell">当日涨跌幅</TableHead>
                         </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
-            {points.length > count && <Button variant="outline" onClick={() => setCount(count + 20)}>显示更早净值</Button>}
-        </details>
+                    </TableHeader>
+                    <TableBody>
+                        {points.slice(-count).reverse().map((point) => (
+                            <TableRow key={point.date}>
+                                <TableCell>{formatDate(point.date)}</TableCell>
+                                <TableCell className="numeric-cell">{unitPrice.format(point.nav)}</TableCell>
+                                <TableCell className="numeric-cell">
+                                    {point.cumulativeNav === null ? '--' : unitPrice.format(point.cumulativeNav)}
+                                </TableCell>
+                                <TableCell
+                                    className={`numeric-cell ${point.changePercent === null ? '' : profitClass(point.changePercent)}`}
+                                >
+                                    {point.changePercent === null ? '--' : formatProfit(point.changePercent) + '%'}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+                {points.length > count && <Button variant="outline" onClick={() => setCount(count + 20)}>显示更早净值</Button>}
+            </CollapsibleContent>
+        </Collapsible>
     )
 }

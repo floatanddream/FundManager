@@ -1,3 +1,6 @@
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 import type { ConfirmTradeOrderRequest, CreateTradeOrderRequest, TradeListItem, TradeOrderResponse } from '@fundmanager/contracts'
 import { useState } from 'react'
 import { CircleAlert } from 'lucide-react'
@@ -81,9 +84,11 @@ export function TradeOrders({
                         onCreate={onCreate}
                     />
                 </div>
-                {error ? <p className="form-error" role="alert"><CircleAlert aria-hidden="true" size={17} />{error}</p> : null}
+                {error ? <Alert variant="destructive" className="form-error">
+                    <CircleAlert aria-hidden="true" size={17} />{error}
+                </Alert> : null}
                 {loading ? (
-                    <div className="loading-state"><span className="spinner" />正在读取申请…</div>
+                    <div className="loading-state"><Spinner />正在读取申请…</div>
                 ) : filteredOrders.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{orders.length ? '没有找到匹配申请，请调整筛选条件或重置筛选。' : '暂无交易申请'}</p>
                 ) : (
@@ -106,8 +111,8 @@ export function TradeOrders({
                                         </TableCell> : null}
                                         <TableCell>{order.type === 'buy' ? '申购' : '赎回'}</TableCell>
                                         <TableCell>{order.expectedDate ? formatDate(order.expectedDate) : '—'}</TableCell>
-                                        <TableCell>{order.tradeVoided || linkedTrade(order, tradesById)?.voided
-                                            ? '已作废' : orderStatus(order.status)}</TableCell>
+                                        <TableCell><Badge variant="secondary">{order.tradeVoided || linkedTrade(order, tradesById)?.voided
+                                            ? '已作废' : orderStatus(order.status)}</Badge></TableCell>
                                         <TableCell className="numeric-cell">
                                             {order.type === 'buy' ? formatMoney(order.amount) : `${formatQuantity(order.shares)} 份`}
                                         </TableCell>

@@ -1,10 +1,11 @@
+import { Alert } from '@/components/ui/alert'
 import { CircleAlert, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 /** 使用警报语义提示请求失败，调用方提供重试动作时显示入口。 */
 export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
     return (
-        <div className="notice notice-error" role="alert">
+        <Alert variant="destructive" className="notice notice-error">
             <CircleAlert aria-hidden="true" size={18} />
             <span>{message}</span>
             {onRetry ? (
@@ -13,6 +14,6 @@ export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: (
                     重试
                 </Button>
             ) : null}
-        </div>
+        </Alert>
     )
 }

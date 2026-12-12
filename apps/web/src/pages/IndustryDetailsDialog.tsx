@@ -1,5 +1,7 @@
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-import { Popover } from '@base-ui/react/popover'
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Info } from 'lucide-react'
 import type { AssetIndustriesResponse, IndustryView } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
@@ -59,10 +61,15 @@ export function IndustryDetailsDialog({ data, title, view, colors }: DetailsProp
                         </div>
                     )}
                     {missing.length > 0 && (
-                        <details className="border-t px-4 py-3 text-sm sm:px-6">
-                            <summary className="cursor-pointer text-muted-foreground">{missing.length} 只基金暂无对应报告</summary>
-                            {missing.map((fund) => <p className="mt-2" key={fund.fundCode}>{fund.fundName} · {fund.fundCode}</p>)}
-                        </details>
+                        <Collapsible className="border-t px-4 py-3 text-sm sm:px-6">
+                            <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
+                                {missing.length} 只基金暂无对应报告
+                                <ChevronDown aria-hidden="true" className="in-aria-expanded:rotate-180" />
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                                {missing.map((fund) => <p className="mt-2" key={fund.fundCode}>{fund.fundName} · {fund.fundCode}</p>)}
+                            </CollapsibleContent>
+                        </Collapsible>
                     )}
                 </div>
             </DialogContent>
@@ -72,22 +79,18 @@ export function IndustryDetailsDialog({ data, title, view, colors }: DetailsProp
 
 function CalculationHelp() {
     return (
-        <Popover.Root>
-            <Popover.Trigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />} aria-label="计算说明">
+        <Popover>
+            <PopoverTrigger render={<Button variant="ghost" size="icon-sm" className="text-muted-foreground" />} aria-label="计算说明">
                 <Info />
-            </Popover.Trigger>
-            <Popover.Portal>
-                <Popover.Positioner sideOffset={6} className="z-[60]">
-                    <Popover.Popup className="grid w-72 max-w-[88vw] gap-2 rounded-lg border bg-popover p-4 text-sm shadow-lg">
-                        <Popover.Title className="font-medium">计算说明</Popover.Title>
-                        <Popover.Description className="text-muted-foreground">
-                            行业金额按当前持仓市值和报告期权重折算，占比以组合总市值为分母。
-                        </Popover.Description>
-                        <p className="text-muted-foreground">未披露或无法匹配的持仓、现金等非股票资产计入未知及其他。</p>
-                    </Popover.Popup>
-                </Popover.Positioner>
-            </Popover.Portal>
-        </Popover.Root>
+            </PopoverTrigger>
+            <PopoverContent className="grid w-72 max-w-[88vw] gap-2 rounded-lg border bg-popover p-4 text-sm shadow-lg">
+                <PopoverTitle className="font-medium">计算说明</PopoverTitle>
+                <PopoverDescription className="text-muted-foreground">
+                    行业金额按当前持仓市值和报告期权重折算，占比以组合总市值为分母。
+                </PopoverDescription>
+                <p className="text-muted-foreground">未披露或无法匹配的持仓、现金等非股票资产计入未知及其他。</p>
+            </PopoverContent>
+        </Popover>
     )
 }
 

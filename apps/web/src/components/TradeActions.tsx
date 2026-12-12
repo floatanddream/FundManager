@@ -1,3 +1,8 @@
+import { Alert } from '@/components/ui/alert'
+import {
+    AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
+    AlertDialogFooter, AlertDialogAction, AlertDialogCancel,
+} from '@/components/ui/alert-dialog'
 import type { CreateTradeRequest, TradeListItem, TradeResponse } from '@fundmanager/contracts'
 import { useState, type FormEvent } from 'react'
 import { CircleAlert, History, Pencil, Trash2 } from 'lucide-react'
@@ -68,6 +73,28 @@ function TradeActionDialog({ trade, mode, close }: {
         }
     }
 
+    if (mode === 'void') {
+        return (
+            <AlertDialog open onOpenChange={(next) => { if (!next && !busy) close() }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>作废{tradeTypeLabel(trade.type)}</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {formatDate(trade.date)} · {displayedFundName(trade)}。作废后仍可查到原记录，份额和盈亏将重新计算。
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {tradeDetails(trade)}
+                    {error ? <Alert variant="destructive" className="form-error">{error}</Alert> : null}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
+                        <AlertDialogAction type="button" variant="destructive" disabled={busy}
+                            onClick={() => void submit(null)}>{busy ? '正在作废…' : '确认作废'}</AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        )
+    }
+
     return (
         <Dialog open onOpenChange={(next) => { if (!next && !busy) close() }}>
             {mode === 'edit' ? (
@@ -76,25 +103,11 @@ function TradeActionDialog({ trade, mode, close }: {
                         <DialogTitle>修正{tradeTypeLabel(trade.type)}</DialogTitle>
                         <DialogDescription>{displayedFundName(trade)} · {trade.fundCode}</DialogDescription>
                     </DialogHeader>
-                    {error ? <p className="form-error" role="alert"><CircleAlert aria-hidden="true" size={16} />{error}</p> : null}
+                    {error ? <Alert variant="destructive" className="form-error">
+                        <CircleAlert aria-hidden="true" size={16} />{error}
+                    </Alert> : null}
                     <EditTradeForm key={trade.version ?? trade.id}
                         trade={trade} submitting={busy} onSubmit={submit} />
-                </DialogContent>
-            ) : mode === 'void' ? (
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>作废{tradeTypeLabel(trade.type)}</DialogTitle>
-                        <DialogDescription>
-                            {formatDate(trade.date)} · {displayedFundName(trade)}。作废后仍可查到原记录，份额和盈亏将重新计算。
-                        </DialogDescription>
-                    </DialogHeader>
-                    {tradeDetails(trade)}
-                    {error ? <p className="form-error" role="alert">{error}</p> : null}
-                    <DialogFooter>
-                        <DialogClose render={<Button type="button" variant="outline" disabled={busy} />}>取消</DialogClose>
-                        <Button type="button" variant="destructive" disabled={busy}
-                            onClick={() => void submit(null)}>{busy ? '正在作废…' : '确认作废'}</Button>
-                    </DialogFooter>
                 </DialogContent>
             ) : (
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
@@ -103,7 +116,7 @@ function TradeActionDialog({ trade, mode, close }: {
                         <DialogDescription>{displayedFundName(trade)} · {formatDate(trade.date)}</DialogDescription>
                     </DialogHeader>
                     {history.isPending ? <p className="text-sm text-muted-foreground">正在读取修改记录…</p>
-                        : history.error ? <p className="form-error" role="alert">{history.error.message}</p>
+                        : history.error ? <Alert variant="destructive" className="form-error">{history.error.message}</Alert>
                             : history.data?.length ? (
                                 <div className="max-h-96 overflow-auto">
                                     <Table>
@@ -179,7 +192,7 @@ function EditTradeForm({ trade, submitting, onSubmit }: {
                 <TradeFieldInputs fields={draft} type={trade.type}
                     onChange={(field, value) => setDraft((current) => ({ ...current, [field]: value }))} />
             </fieldset>
-            {error && <p className="form-error" role="alert">{error}</p>}
+            {error && <Alert variant="destructive" className="form-error">{error}</Alert>}
             <DialogFooter>
                 <DialogClose render={<Button type="button" variant="outline" disabled={submitting} />}>取消</DialogClose>
                 <Button type="submit" disabled={submitting}>{submitting ? '正在保存…' : '保存修正'}</Button>

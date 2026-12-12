@@ -1,3 +1,6 @@
+import { Alert } from '@/components/ui/alert'
+import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
 import type { TradeListItem } from '@fundmanager/contracts'
 import { useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
@@ -42,14 +45,14 @@ export function ReconciliationDialog({ fundCode }: { fundCode: string }) {
                 </DialogHeader>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="form-field">
-                        <label htmlFor="platform-shares">平台持有份额</label>
+                        <Label htmlFor="platform-shares">平台持有份额</Label>
                         <Input id="platform-shares" type="number" min="0" step="0.000001"
                             value={platformShares} onChange={(event) => setPlatformShares(event.target.value)}
                             placeholder="可留空" />
                         {platformShares && !hasPlatformShares && <span role="alert">份额不能为负，最多保留六位小数</span>}
                     </div>
                     <div className="form-field">
-                        <label htmlFor="platform-cost">平台持仓总成本（元）</label>
+                        <Label htmlFor="platform-cost">平台持仓总成本（元）</Label>
                         <Input id="platform-cost" type="number" min="0" step="0.01"
                             value={platformCost} onChange={(event) => setPlatformCost(event.target.value)}
                             placeholder="可留空" />
@@ -69,8 +72,8 @@ export function ReconciliationDialog({ fundCode }: { fundCode: string }) {
                             ? '—'
                             : signedUnitCost(platformUnitCost - ledgerUnitCost, unitCost)} />
                 </div> : null}
-                {result.isPending ? <div className="loading-state"><span className="spinner" />正在读取交易…</div>
-                    : result.error ? <p className="form-error" role="alert">{result.error.message}</p>
+                {result.isPending ? <div className="loading-state"><Spinner />正在读取交易…</div>
+                    : result.error ? <Alert variant="destructive" className="form-error">{result.error.message}</Alert>
                         : result.data?.length ? (
                             <div className="table-container max-h-96 overflow-auto">
                                 <Table>

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AssetSummaryResponse } from '@fundmanager/contracts'
 import { AppLayout } from '@/app/AppLayout'
@@ -6,10 +6,12 @@ import { navigate, useRoute } from '@/app/routes'
 import type { RecordTrade } from '@/components/TradeForm'
 import { AssetsPage } from '@/pages/AssetsPage'
 import { ConnectLedgerPage } from '@/pages/ConnectLedgerPage'
-import { LedgerPage } from '@/pages/LedgerPage'
 import { prepareLedger, useLedger } from '@/queries/ledger'
 import { useSession, type LedgerSession } from '@/stores/session'
 import './App.css'
+
+const LedgerPage = lazy(() => import('@/pages/LedgerPage')
+    .then((module) => ({ default: module.LedgerPage })))
 
 const PositionPage = lazy(() => import('@/pages/position/PositionPage')
     .then((module) => ({ default: module.PositionPage })))
@@ -45,6 +47,9 @@ export default function App() {
 
 function ConnectedLedger({ session }: { session: LedgerSession }) {
     const route = useRoute()
+    // 首次进入账本才加载表单，之后保持挂载以保留未提交的草稿。
+    const [visitedLedger, setVisitedLedger] = useState(route.page === 'ledger')
+    if (!visitedLedger && route.page === 'ledger') setVisitedLedger(true)
     const client = useQueryClient()
     const setSession = useSession((state) => state.setSession)
     const { assets, trades, tradeOrders, position, profitHistory, refresh, tradeMutation, orderActions } = useLedger(
@@ -82,15 +87,19 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
             {route.page === 'assets'
                 ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} session={session} />
                 : null}
-            <LedgerPage
-                trades={tradeData}
-                tradeOrders={tradeOrders.data ?? []}
-                loading={loading}
-                hidden={route.page !== 'ledger'}
-                submitting={tradeMutation.isPending}
-                onRecordTrade={recordTrade}
-                {...orderActions}
-            />
+            {visitedLedger && (
+                <Suspense fallback={route.page === 'ledger' ? <div className="loading-state" role="status">正在加载交易账本…</div> : null}>
+                    <LedgerPage
+                        trades={tradeData}
+                        tradeOrders={tradeOrders.data ?? []}
+                        loading={loading}
+                        hidden={route.page !== 'ledger'}
+                        submitting={tradeMutation.isPending}
+                        onRecordTrade={recordTrade}
+                        {...orderActions}
+                    />
+                </Suspense>
+            )}
             {route.page === 'position' ? (
                 <Suspense fallback={<div className="loading-state" role="status">正在加载资产详情…</div>}>
                     <PositionPage

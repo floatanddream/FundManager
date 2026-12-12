@@ -1,3 +1,6 @@
+import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Spinner } from '@/components/ui/spinner'
 import { useState } from 'react'
 import type { TradeListItem, TradeOrderResponse } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
@@ -43,12 +46,12 @@ export function LedgerPage({
                     onValueChange={(value) => {
                         if (value === 'confirmed' || value === 'order') setEntryMode(value)
                     }}>
-                    <label className={'trade-option ' + (entryMode === 'confirmed' ? 'selected' : '')}>
+                    <Label className={'trade-option ' + (entryMode === 'confirmed' ? 'selected' : '')}>
                         <RadioGroupItem value="confirmed" /><span>已确认交易</span>
-                    </label>
-                    <label className={'trade-option ' + (entryMode === 'order' ? 'selected' : '')}>
+                    </Label>
+                    <Label className={'trade-option ' + (entryMode === 'order' ? 'selected' : '')}>
                         <RadioGroupItem value="order" /><span>待确认申请</span>
-                    </label>
+                    </Label>
                 </RadioGroup>
                 <Card className={entryMode === 'confirmed' ? 'panel-card trade-form-panel' : 'hidden'}>
                     <CardContent>
@@ -95,7 +98,7 @@ function LedgerRecords({ trades, tradeOrders, filters, loading }: {
             </CardHeader>
             <CardContent className="table-container">
                 {loading ? (
-                    <div className="loading-state"><span className="spinner" />正在读取账本…</div>
+                    <div className="loading-state"><Spinner />正在读取账本…</div>
                 ) : filteredTrades.length === 0 ? (
                     <EmptyState
                         title={trades.length ? '没有找到匹配交易' : '还没有交易记录'}
@@ -125,7 +128,7 @@ function LedgerRecords({ trades, tradeOrders, filters, loading }: {
                                         <span className="fund-code">{trade.fundCode}</span>
                                     </TableCell>
                                     <TradeRecordCells trade={trade} />
-                                    <TableCell>{tradeStatusLabel(trade, statuses)}</TableCell>
+                                    <TableCell><Badge variant="secondary">{tradeStatusLabel(trade, statuses)}</Badge></TableCell>
                                     <TableCell><TradeActions trade={trade} /></TableCell>
                                 </TableRow>
                             ))}
