@@ -1,5 +1,5 @@
 import type { CreateTradeRequest } from '@fundmanager/contracts'
-import type { Quote, Trade } from './types.js'
+import type { IntradayEstimate, Quote, Trade } from './types.js'
 
 /** 交易创建结果。 */
 export interface TradeCreationResult {
@@ -31,6 +31,12 @@ export interface LedgerStore {
 
     /** 保存同一净值日期的最新确认值，返回本次是否写入。 */
     saveConfirmedNav(fundCode: string, quote: Quote): boolean
+
+    /** 同一估算时间重复采集时保留该时点的最新数据。 */
+    saveIntradayEstimate(estimate: IntradayEstimate): void
+
+    /** 只读取指定交易日内时间最新的估算，为无数据时返回 null。 */
+    getLatestIntradayEstimate(fundCode: string, tradeDate: string): IntradayEstimate | null
 }
 
 /** 表示卖出份额超过交易日期可用份额。 */

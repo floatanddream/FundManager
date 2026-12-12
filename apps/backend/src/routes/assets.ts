@@ -1,9 +1,10 @@
 import type { AssetSummaryResponse, PositionDetailResponse } from '@fundmanager/contracts'
 import { success, failure } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
-import { calculatePosition } from '../ledger/calculations.js'
+import { getBeijingDate } from '../funds/trading-calendar.js'
+import { calculateIntradayValuation, calculatePosition, calculatePositions } from '../ledger/calculations.js'
 import { authenticateLedger, ledgerNotConfigured, toTradeResponse, withDisplayFundName } from '../ledger/http.js'
-import type { Position, Quote, Trade } from '../ledger/types.js'
+import type { Position } from '../ledger/types.js'
 
 interface FundParams {
     fundCode: string;    //基金代码(必填)
@@ -30,7 +31,7 @@ const assets: FastifyPluginAsync = async (fastify) => {
 /**
  * 查询当前账本中一只基金的持仓及交易明细。
  *
- * @remarks 使用最近确认净值估值。尚无确认净值时，使用最近一笔交易净值。
+ * @remarks 使用最近确认净值估值，无确认净值时用最近交易净值。盘中估值独立返回，今日确认后停止展示。
  * @param request 包含基金代码和认证后的账本用户
  * @param reply 用于设置当前 HTTP 响应的状态码
  * @returns 基金持仓和按日期倒序排列的交易。账本无该基金交易时返回 404
@@ -50,7 +51,10 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
         return reply.code(404).send(failure('FUND_NOT_FOUND', `账本中没有基金 ${fundCode} 的交易记录`))
     }
 
-    const position = calculatePosition(trades, quotes.get(fundCode) ?? null)
+    const quote = quotes.get(fundCode)
+    const position = calculatePosition(trades, quote ?? null)
+    const today = getBeijingDate()
+    const estimate = position.shares > 0 && (!quote || quote.navDate < today) ? store.getLatestIntradayEstimate(fundCode, today) : null
     const responseTrades = [...trades]
         .sort((left, right) => right.date.localeCompare(left.date)
             || right.createdAt.localeCompare(left.createdAt))
@@ -59,7 +63,14 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     const { names } = await request.server.getFundCatalog()
     return success<PositionDetailResponse>({
         position: withDisplayFundName(position, names),
-        trades: responseTrades.map((trade) => withDisplayFundName(trade, names))
+        trades: responseTrades.map((trade) => withDisplayFundName(trade, names)),
+        intradayEstimate: estimate ? {
+            tradeDate: estimate.tradeDate,
+            estimatedAt: estimate.estimatedAt,
+            nav: estimate.nav,
+            changePercent: estimate.changePercent,
+            ...calculateIntradayValuation(position, estimate.nav)
+        } : null
     }, `已查询基金 ${fundCode} 的资产详情`)
 }
 
@@ -90,21 +101,6 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
     const { names } = await request.server.getFundCatalog()
     const data: AssetSummaryResponse = { ...summary, positions: positions.map((position) => withDisplayFundName(position, names)) }
     return success(data, `已查询账本资产汇总，共 ${positions.length} 只持有基金`)
-}
-
-// 按基金代码分组交易并计算各基金持仓。
-function calculatePositions(trades: Trade[], quotes: Map<string, Quote>): Position[] {
-    const tradesByFund = new Map<string, Trade[]>()
-
-    for (const trade of trades) {
-        const fundTrades = tradesByFund.get(trade.fundCode) ?? []
-        fundTrades.push(trade)
-        tradesByFund.set(trade.fundCode, fundTrades)
-    }
-
-    return [...tradesByFund.entries()].map(([fundCode, fundTrades]) => {
-        return calculatePosition(fundTrades, quotes.get(fundCode) ?? null)
-    })
 }
 
 // 汇总持仓市值、成本和已实现盈亏。

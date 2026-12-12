@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
-import { fetchConfirmedNav, type CollectedFundNav } from '../funds/nav-collector.js'
+import { syncSingleConfirmedNav } from '../funds/confirmed-nav-sync.js'
 import { authenticateLedger, ledgerNotConfigured } from '../ledger/http.js'
 import { failure, responseSchema, success } from '../response.js'
 
@@ -58,20 +58,20 @@ async function syncFundNav(request: FastifyRequest<{ Params: FundNavParams }>, r
         return reply.code(503).send(failure('FUND_NAV_COLLECTOR_NOT_CONFIGURED', '后端尚未配置基金采集服务地址'))
     }
 
-    let quote: CollectedFundNav | null
+    let synced
     try {
-        quote = await fetchConfirmedNav(collectorUrl, fundCode)
+        synced = await syncSingleConfirmedNav(store, collectorUrl, fundCode)
     } catch (error) {
         request.log.warn({ err: error, fundCode }, '确认净值同步失败')
         return reply.code(502).send(failure('FUND_NAV_COLLECTOR_UNAVAILABLE', `暂时无法同步基金 ${fundCode} 的确认净值，请稍后重试`))
     }
-    if (!quote) {
+    if (!synced.quote) {
         return success({ fundCode, status: 'no_data', quote: null }, `暂未获取到基金 ${fundCode} 的确认净值`)
     }
 
-    const updated = store.saveConfirmedNav(fundCode, { nav: quote.nav, navDate: quote.navDate, source: 'confirmed' })
-    const result = updated ? '已更新' : '无变化'
-    return success({ fundCode, status: updated ? 'updated' : 'unchanged', quote },
+    const quote = synced.quote
+    const result = synced.status === 'updated' ? '已更新' : '无变化'
+    return success({ fundCode, status: synced.status, quote },
         `基金 ${fundCode} 的 ${quote.navDate} 确认净值${result}`)
 }
 

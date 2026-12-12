@@ -2,7 +2,7 @@ import type { CreateTradeRequest } from '@fundmanager/contracts'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { calculatePosition } from './calculations.js'
-import type { Quote, Trade } from './types.js'
+import type { IntradayEstimate, Quote, Trade } from './types.js'
 import {
     IdempotencyConflictError,
     InsufficientSharesError,
@@ -75,6 +75,28 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
                 WHERE fund_navs.unit_nav <> excluded.unit_nav
             `).run(fundCode, quote.navDate, quote.nav)
             return Number(result.changes) > 0
+        },
+
+        saveIntradayEstimate(estimate) {
+            database.prepare(`
+                INSERT INTO fund_intraday_estimates (fund_code, trade_date, estimated_at, unit_nav, change_percent)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (fund_code, trade_date, estimated_at) DO UPDATE
+                SET unit_nav = excluded.unit_nav, change_percent = excluded.change_percent
+                WHERE fund_intraday_estimates.unit_nav <> excluded.unit_nav
+                   OR fund_intraday_estimates.change_percent <> excluded.change_percent
+            `).run(estimate.fundCode, estimate.tradeDate, estimate.estimatedAt, estimate.nav, estimate.changePercent)
+        },
+
+        getLatestIntradayEstimate(fundCode, tradeDate) {
+            const result = database.prepare(`
+                SELECT fund_code AS fundCode, trade_date AS tradeDate, estimated_at AS estimatedAt,
+                       unit_nav AS nav, change_percent AS changePercent
+                FROM fund_intraday_estimates
+                WHERE fund_code = ? AND trade_date = ?
+                ORDER BY estimated_at DESC LIMIT 1
+            `).get(fundCode, tradeDate) as IntradayEstimate | undefined
+            return result ?? null
         }
     }
 }

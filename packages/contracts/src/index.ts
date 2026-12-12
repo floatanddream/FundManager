@@ -5,6 +5,7 @@ export type {
     CreateTradeRequest,
     NavSource,
     PositionDetailResponse,
+    PositionIntradayEstimate,
     PositionResponse,
     TradeListItem,
     TradeResponse,

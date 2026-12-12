@@ -19,6 +19,21 @@ function marketValueInCents(units: bigint, nav: number): bigint {
 }
 
 /**
+ * 用预估净值计算当前持仓的盘中参考值，沿用确认估值的四舍五入规则。
+ *
+ * @param position 当前基金持仓的份额和成本
+ * @param nav 上游给出的预估单位净值
+ * @returns 预估市值和按当前持仓成本计算的预估盈亏
+ */
+export function calculateIntradayValuation(position: Pick<Position, 'shares' | 'cost'>, nav: number) {
+    const valueCents = marketValueInCents(scaledInteger(position.shares, 6), nav)
+    return {
+        value: Number(valueCents) / 100,
+        holdingProfit: Number(valueCents - scaledInteger(position.cost, 2)) / 100
+    }
+}
+
+/**
  * 计算交易的实付或实收金额。
  *
  * @param trade 交易记录
@@ -90,4 +105,25 @@ export function calculatePosition(trades: Trade[], quote: Quote | null): Positio
         realizedProfit: Number(realizedCents) / 100,
         navSource
     }
+}
+
+/**
+ * 计算账本中每只基金的持仓，保留已清仓基金的已实现盈亏。
+ *
+ * @param trades 当前账本的全部交易
+ * @param quotes 按基金代码索引的确认净值
+ * @returns 按交易首次出现顺序排列的持仓列表
+ */
+export function calculatePositions(trades: Trade[], quotes: Map<string, Quote>): Position[] {
+    const tradesByFund = new Map<string, Trade[]>()
+
+    for (const trade of trades) {
+        const fundTrades = tradesByFund.get(trade.fundCode) ?? []
+        fundTrades.push(trade)
+        tradesByFund.set(trade.fundCode, fundTrades)
+    }
+
+    return [...tradesByFund.entries()].map(([fundCode, fundTrades]) => {
+        return calculatePosition(fundTrades, quotes.get(fundCode) ?? null)
+    })
 }

@@ -54,3 +54,15 @@ export interface Position {
 
     navSource: NavSource;    //估值净值来源(必填)
 }
+
+export interface IntradayEstimate {
+    fundCode: string;    //基金代码(必填)
+
+    tradeDate: string;    //北京时间交易日(必填)
+
+    estimatedAt: string;    //上游估算时间，标准化为 UTC ISO 字符串(必填)
+
+    nav: number;    //预估单位净值(必填)
+
+    changePercent: number;    //预估涨跌幅，1.5 表示 1.5%(必填)
+}
