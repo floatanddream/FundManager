@@ -207,6 +207,23 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
                 ORDER BY estimated_at DESC LIMIT 1
             `).get(fundCode, tradeDate) as IntradayEstimate | undefined
             return result ?? null
+        },
+
+        listIntradayEstimates(fundCode, tradeDate) {
+            return database.prepare(`
+                SELECT fund_code AS fundCode, trade_date AS tradeDate, estimated_at AS estimatedAt,
+                       unit_nav AS nav, change_percent AS changePercent
+                FROM fund_intraday_estimates
+                WHERE fund_code = ? AND trade_date = ?
+                ORDER BY estimated_at ASC
+            `).all(fundCode, tradeDate) as unknown as IntradayEstimate[]
+        },
+
+        listIntradayDates(fundCode) {
+            const dates = database.prepare(`
+                SELECT DISTINCT trade_date FROM fund_intraday_estimates WHERE fund_code = ? ORDER BY trade_date
+            `).all(fundCode)
+            return dates.map((row) => String(row.trade_date))
         }
     }
 }

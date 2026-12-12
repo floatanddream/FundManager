@@ -79,6 +79,12 @@ export interface LedgerStore {
 
     /** 只读取指定交易日内时间最新的估算，为无数据时返回 null。 */
     getLatestIntradayEstimate(fundCode: string, tradeDate: string): IntradayEstimate | null
+
+    /** 读取指定交易日内已采集的全部估值，按上游时间升序排列。 */
+    listIntradayEstimates(fundCode: string, tradeDate: string): IntradayEstimate[]
+
+    /** 按日期升序返回该基金实际保存过估值的日期。 */
+    listIntradayDates(fundCode: string): string[]
 }
 
 /** 表示用户账本中没有指定交易。 */

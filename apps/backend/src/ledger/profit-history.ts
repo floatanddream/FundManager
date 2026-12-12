@@ -104,8 +104,16 @@ export function calculateUnitCost(shares: number, cost: number): number | null {
     return Math.round((cost / shares + Number.EPSILON) * 100_000_000) / 100_000_000
 }
 
-// 检查两次净值之间是否遗漏工作日净值。
-function hasTradingGap(
+/**
+ * 确定两个估值时点之间是否缺少确认净值，避免将多日的变动算成一天的收益。
+ *
+ * @param previousDate 上一净值日或首次建仓日
+ * @param currentDate 当前估值日期，不检查当天
+ * @param isTradingDate 交易日判断函数
+ * @param includeStart 尚无确认净值时从建仓日开始检查
+ * @returns 任一预期交易日缺少净值时返回 true
+ */
+export function hasTradingGap(
     previousDate: string, currentDate: string, isTradingDate: (date: string) => boolean, includeStart: boolean
 ): boolean {
     const date = new Date(`${previousDate}T00:00:00Z`)

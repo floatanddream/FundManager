@@ -25,7 +25,17 @@ export function historyTarget(store: LedgerStore): string {
  * @returns 未覆盖的年份按工作日保守判断缺口
  */
 export function isHistoryTradingDay(date: string): boolean {
-    return calendars.get(date.slice(0, 4))?.has(date) ?? isWeekday(date)
+    return knownTradingDay(date) ?? isWeekday(date)
+}
+
+/**
+ * 仅在已知休市或有日历覆盖时给出明确交易状态。
+ *
+ * @param date 北京日期
+ * @returns 无对应年度日历的工作日返回空值
+ */
+export function knownTradingDay(date: string): boolean | null {
+    return calendars.get(date.slice(0, 4))?.has(date) ?? (isWeekday(date) ? null : false)
 }
 
 /**
