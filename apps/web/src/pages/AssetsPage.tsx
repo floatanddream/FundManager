@@ -42,6 +42,7 @@ export function AssetsPage({ assets, trades, loading }: {
 
     loading: boolean
 }) {
+    const recentTrades = trades.filter((trade) => !trade.voided).slice(0, 4)
     const [search, setSearch] = useState('')
     const filteredPositions = assets.positions.filter((position) => {
         const query = search.trim().toLocaleLowerCase()
@@ -224,11 +225,11 @@ export function AssetsPage({ assets, trades, loading }: {
                             </Button>
                         </CardHeader>
                         <CardContent>
-                            {trades.length === 0 ? (
+                            {recentTrades.length === 0 ? (
                                 <div className="small-empty">暂无交易记录</div>
                             ) : (
                                 <div className="recent-list">
-                                    {trades.slice(0, 4).map((trade) => (
+                                    {recentTrades.map((trade) => (
                                         <div className="recent-item" key={trade.id}>
                                             <div className={`trade-type-icon ${trade.type}`}>
                                                 {trade.type === 'buy'

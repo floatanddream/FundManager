@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { BadgeCheck, BookOpenText, Clock3 } from 'lucide-react'
 import type { PositionDetailResponse, PositionResponse, TradeOrderResponse } from '@fundmanager/contracts'
 import type { RecordTrade } from '@/components/TradeForm'
@@ -8,6 +9,10 @@ import { EmptyState } from '@/components/EmptyState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TradeRecordCells } from '@/components/TradeRecordCells'
 import { TradeOrders, type ConfirmOrder, type CreateOrder, type UpdateOrder } from '@/components/trade-orders'
+import { TradeActions } from '@/components/TradeActions'
+import { ReconciliationDialog } from '@/pages/position/ReconciliationDialog'
+import { LedgerFilters } from '@/components/LedgerFilters'
+import { emptyLedgerFilters, filterTrades, tradeStatuses, tradeStatusLabel, type LedgerFilterState } from '@/lib/ledger-filters'
 import {
     displayedFundName, formatDate, formatMoney, formatProfit, formatQuantity, percentage, profitClass, unitPrice,
 } from '@/lib/format'
@@ -49,6 +54,7 @@ export function PositionPage({
     onSettleOrder: UpdateOrder
     orderSubmitting: boolean
 }) {
+    const [filters, setFilters] = useState<LedgerFilterState>(emptyLedgerFilters)
     const activePosition = detail?.position ?? position
 
     if (loading) {
@@ -67,6 +73,8 @@ export function PositionPage({
         ? 0
         : activePosition.holdingProfit / activePosition.cost * 100
     const estimate = detail?.intradayEstimate
+    const statuses = tradeStatuses(tradeOrders)
+    const filteredTrades = filterTrades(detail?.trades ?? [], filters, statuses)
 
     return (
         <div className="position-page">
@@ -91,6 +99,7 @@ export function PositionPage({
                             submitting={submitting}
                         />
                         <Button onClick={onOpenLedger}><BookOpenText aria-hidden="true" />查看交易账本</Button>
+                        <ReconciliationDialog fundCode={activePosition.fundCode} />
                     </div>
                 </div>
                 <div className="position-value-block">
@@ -164,9 +173,12 @@ export function PositionPage({
                 </Card>
             )}
 
+            <LedgerFilters value={filters} onChange={setFilters} showFund={false} />
             <TradeOrders
                 key={activePosition.fundCode}
                 orders={tradeOrders}
+                trades={detail?.trades ?? []}
+                filters={filters}
                 fundCode={activePosition.fundCode}
                 fundName={displayedFundName(activePosition)}
                 availableShares={activePosition.availableShares}
@@ -207,11 +219,11 @@ export function PositionPage({
                 <CardHeader className="panel-header">
                     <div>
                         <CardTitle>交易记录</CardTitle>
-                        <p>{detail?.trades.length ?? 0} 笔与此基金相关的已确认交易</p>
+                        <p>显示 {filteredTrades.length} / {detail?.trades.length ?? 0} 笔相关交易</p>
                     </div>
                 </CardHeader>
                 <CardContent className="table-container">
-                    {!detail || detail.trades.length === 0 ? (
+                    {!detail || filteredTrades.length === 0 ? (
                         <EmptyState title="暂无交易记录" description="该基金尚无可展示的账本交易。" />
                     ) : (
                         <Table>
@@ -223,13 +235,17 @@ export function PositionPage({
                                     <TableHead className="numeric-cell">单位净值</TableHead>
                                     <TableHead className="numeric-cell">手续费</TableHead>
                                     <TableHead className="numeric-cell">实付 / 实收 / 转投</TableHead>
+                                    <TableHead>状态</TableHead>
+                                    <TableHead>操作</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {detail.trades.map((trade) => (
-                                    <TableRow key={trade.id}>
+                                {filteredTrades.map((trade) => (
+                                    <TableRow key={trade.id} className={trade.voided ? 'opacity-60' : undefined}>
                                         <TableCell>{formatDate(trade.date)}</TableCell>
                                         <TradeRecordCells trade={trade} />
+                                        <TableCell>{tradeStatusLabel(trade, statuses)}</TableCell>
+                                        <TableCell><TradeActions trade={trade} /></TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

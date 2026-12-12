@@ -12,6 +12,7 @@ import {
 } from '@/api/ledger'
 import type { ConfirmTradeOrderRequest, CreateTradeOrderRequest, CreateTradeRequest } from '@fundmanager/contracts'
 import type { LedgerSession } from '@/stores/session'
+import type { ApiFailure } from '@/api/client'
 
 function assetsQuery({ id, token }: LedgerSession) {
     return queryOptions({
@@ -59,7 +60,15 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
     const tradeOrders = useQuery(tradeOrdersQuery(session))
     const position = useQuery({
         queryKey: ['ledger', session.id, 'position', fundCode],
-        queryFn: ({ signal }) => getPosition(session.token, fundCode ?? '', signal),
+        queryFn: async ({ signal }) => {
+            try {
+                return await getPosition(session.token, fundCode ?? '', signal)
+            } catch (error) {
+                // 最后一笔有效交易作废后清空缓存的旧持仓。
+                if ((error as ApiFailure).status === 404) return null
+                throw error
+            }
+        },
         enabled: fundCode !== null,
         refetchInterval: 5 * 60_000,
     })

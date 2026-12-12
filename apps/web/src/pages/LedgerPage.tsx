@@ -1,15 +1,17 @@
 import { useState } from 'react'
-import { BadgeCheck, Search } from 'lucide-react'
+import { BadgeCheck } from 'lucide-react'
 import type { TradeListItem, TradeOrderResponse } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
 import { EmptyState } from '@/components/EmptyState'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TradeRecordCells } from '@/components/TradeRecordCells'
 import { TradeOrders, type ConfirmOrder, type CreateOrder, type UpdateOrder } from '@/components/trade-orders'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { displayedFundName, formatDate } from '@/lib/format'
+import { LedgerFilters } from '@/components/LedgerFilters'
+import { TradeActions } from '@/components/TradeActions'
+import { emptyLedgerFilters, filterTrades, tradeStatuses, tradeStatusLabel, type LedgerFilterState } from '@/lib/ledger-filters'
 
 /** 切离账本页时隐藏录入表单，保持它挂载以保留未提交的草稿。 */
 export function LedgerPage({
@@ -33,6 +35,7 @@ export function LedgerPage({
     orderSubmitting: boolean
 }) {
     const [entryMode, setEntryMode] = useState<'confirmed' | 'order'>('confirmed')
+    const [filters, setFilters] = useState<LedgerFilterState>(emptyLedgerFilters)
 
     return (
         <div hidden={hidden}>
@@ -61,8 +64,11 @@ export function LedgerPage({
                     </CardContent>
                 </Card>
 
+                {!hidden ? <LedgerFilters value={filters} onChange={setFilters} /> : null}
                 <TradeOrders
                     orders={tradeOrders}
+                    trades={trades}
+                    filters={filters}
                     showForm={entryMode === 'order'}
                     loading={loading}
                     submitting={orderSubmitting}
@@ -71,36 +77,28 @@ export function LedgerPage({
                     onCancel={onCancelOrder}
                     onSettle={onSettleOrder}
                 />
-                {hidden ? null : <LedgerRecords trades={trades} loading={loading} />}
+                {hidden ? null : <LedgerRecords trades={trades} tradeOrders={tradeOrders} filters={filters} loading={loading} />}
             </div>
         </div>
     )
 }
 
-function LedgerRecords({ trades, loading }: { trades: TradeListItem[]; loading: boolean }) {
-    const [search, setSearch] = useState('')
-    const filteredTrades = trades.filter((trade) => {
-        const query = search.trim().toLocaleLowerCase()
-        return !query
-            || trade.fundCode.toLocaleLowerCase().includes(query)
-            || displayedFundName(trade).toLocaleLowerCase().includes(query)
-    })
+function LedgerRecords({ trades, tradeOrders, filters, loading }: {
+    tradeOrders: TradeOrderResponse[]
+
+    trades: TradeListItem[]
+    filters: LedgerFilterState
+    loading: boolean
+}) {
+    const statuses = tradeStatuses(tradeOrders)
+    const filteredTrades = filterTrades(trades, filters, statuses)
 
     return (
         <Card className="panel-card ledger-list-panel">
             <CardHeader className="panel-header">
                 <div>
                     <CardTitle>交易记录</CardTitle>
-                    <p>共 {trades.length} 笔已确认交易</p>
-                </div>
-                <div className="search-field small-search">
-                    <Search aria-hidden="true" size={17} />
-                    <Input
-                        aria-label="搜索交易基金名称或代码"
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="搜索基金"
-                    />
+                    <p>显示 {filteredTrades.length} / {trades.length} 笔交易</p>
                 </div>
             </CardHeader>
             <CardContent className="table-container">
@@ -108,8 +106,8 @@ function LedgerRecords({ trades, loading }: { trades: TradeListItem[]; loading: 
                     <div className="loading-state"><span className="spinner" />正在读取账本…</div>
                 ) : filteredTrades.length === 0 ? (
                     <EmptyState
-                        title={search ? '没有找到匹配交易' : '还没有交易记录'}
-                        description={search ? '检查基金名称或代码后再试。' : '记录一笔已确认交易或分红后，交易明细会显示在这里。'}
+                        title={trades.length ? '没有找到匹配交易' : '还没有交易记录'}
+                        description={trades.length ? '调整筛选条件或重置筛选。' : '记录一笔已确认交易或分红后，交易明细会显示在这里。'}
                     />
                 ) : (
                     <Table>
@@ -122,6 +120,8 @@ function LedgerRecords({ trades, loading }: { trades: TradeListItem[]; loading: 
                                 <TableHead className="numeric-cell">单位净值</TableHead>
                                 <TableHead className="numeric-cell">手续费</TableHead>
                                 <TableHead className="numeric-cell">实付 / 实收 / 转投</TableHead>
+                                <TableHead>状态</TableHead>
+                                <TableHead>操作</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -133,6 +133,8 @@ function LedgerRecords({ trades, loading }: { trades: TradeListItem[]; loading: 
                                         <span className="fund-code">{trade.fundCode}</span>
                                     </TableCell>
                                     <TradeRecordCells trade={trade} />
+                                    <TableCell>{tradeStatusLabel(trade, statuses)}</TableCell>
+                                    <TableCell><TradeActions trade={trade} /></TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

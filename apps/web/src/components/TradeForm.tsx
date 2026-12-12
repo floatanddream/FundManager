@@ -258,7 +258,8 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
     )
 }
 
-function TradeFieldInputs({ fields, type, onChange }: {
+/** 新增和修正交易共用成交字段，分红时按对应类型展示金额和份额。 */
+export function TradeFieldInputs({ fields, type, onChange }: {
     fields: TradeFields
 
     type: TradeType
