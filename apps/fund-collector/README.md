@@ -35,6 +35,7 @@ python -m venv .venv
 | `GET /v1/funds/{code}/confirmed-nav` | — | `{ quote: { fundCode, navDate, nav } }`，无可用净值时 `quote: null` | 上游异常 502 |
 | `GET /v1/funds/{code}/nav-history` | `startDate`、`endDate`（必填，含当天） | `{ navs: [{ fundCode, navDate, nav }] }`，按日期升序，区间无数据返回空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/performance` | — | `{ points: [{ date, nav, cumulativeNav, changePercent }] }`，百分数按百分点给出，缺字段为 `null` | 上游异常 502 |
+| `GET /v1/funds/{code}/portfolio` | — | `{ allocations, reports }`，资产配置及按报告期归类的申万二级持股；持仓暂不可用时返回 `retryHoldings: true` | 资产配置请求失败 502 |
 | `GET /v1/funds/{code}/industries` | — | `{ reportDate, industries: [{ name, weight }] }`，只保留最新报告期；暂无披露时 `reportDate: null` + 空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/intraday-estimate` | — | `{ estimate: { fundCode, tradeDate, estimatedAt, nav, changePercent } }`，无估值时 `estimate: null` | 上游异常 502 |
 | `GET /v1/market/trading-days` | `start`、`end` | `{ dates: ["YYYY-MM-DD"] }` | 请求跨到尚未录入的年份时 **503** |
@@ -90,3 +91,9 @@ Fastify 与采集器同在容器网络时，把 `FUND_NAV_COLLECTOR_URL` 配成�
 
 - 采集器由开发者手动启动，`AGENTS.md` 规定 agent 不得擅自拉起服务实例。
 - 依赖版本在 `requirements.txt` 中固定（`akshare` 1.20.77、`Flask` 3.1.3、`requests` 2.34.2、`waitress` 3.0.2）；AKShare 上游改动频繁，升级依赖后先跑一遍单测再信它。
+
+### 申万二级持仓穿透
+
+[天天基金资产配置](https://fundf10.eastmoney.com/zcpz_001577.html)提供股票、债券和现金占净值比例。AKShare 的 `fund_portfolio_hold_em` 按年读取股票，`stock_industry_clf_hist_sw` 读取[申万行业变动](https://www.swsresearch.com/institute_sw/allIndex/downloadCenter/industryType)，按北京日期缓存。匹配报告日或之前最后一次生效的股票分类。二级代码表 `sw-level2.csv` 取自 [申万 2021 行业代码表](https://tushare.pro/document/2?doc_id=181)，按代码前四位匹配。未匹配证券不推测行业。
+
+当年没有可核对的半年报或年报时查询上一年。AKShare 此版本每期请求 100 行，达到上限时仅作为部分明细。披露权重为零的持股不参与金额计算。

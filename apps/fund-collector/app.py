@@ -5,6 +5,7 @@ import re
 import akshare as ak
 import requests
 from flask import Flask, jsonify, request
+from portfolio import collect_portfolio
 
 
 app = Flask(__name__)
@@ -119,6 +120,50 @@ def collect_fund_performance(fund_code: str) -> list[dict[str, str | float | Non
         })
 
     return sorted(points, key=lambda item: str(item["date"]))
+
+
+def collect_fund_industries(fund_code: str) -> dict[str, str | list[dict[str, str | float]] | None]:
+    """获取最新可用年度的基金行业配置，保留最新报告期并按权重降序排列。"""
+    current_year = datetime.now(timezone(timedelta(hours=8))).year
+    for report_year in (current_year, current_year - 1):
+        try:
+            frame = ak.fund_portfolio_industry_allocation_em(symbol=fund_code, date=str(report_year))
+        except ValueError as error:
+            # AKShare 在该年未披露时只生成序号列，给空表设置列名会失败。
+            if not str(error).startswith("Length mismatch: Expected axis has 1 elements,"):
+                raise
+            continue
+        if frame.empty:
+            continue
+
+        rows = []
+        for report_date_value, name_value, weight_value in frame[
+            ["截止时间", "行业类别", "占净值比例"]
+        ].itertuples(index=False, name=None):
+            report_date = parse_performance_date(report_date_value)
+            name = name_value.strip() if isinstance(name_value, str) else ""
+            weight = parse_performance_number(weight_value)
+            if not report_date or not name or name in {"合计", "总计", "未分类", "未知", "--"} or weight is None or weight <= 0:
+                continue
+            rows.append((report_date, name, weight))
+
+        if not rows:
+            continue
+
+        latest_date = max(row[0] for row in rows)
+        latest_industries: dict[str, float] = {}
+        for report_date, name, weight in rows:
+            if report_date == latest_date:
+                latest_industries[name] = weight
+
+        if latest_industries:
+            industries = [
+                {"name": name, "weight": weight}
+                for name, weight in sorted(latest_industries.items(), key=lambda item: (-item[1], item[0]))
+            ]
+            return {"reportDate": latest_date, "industries": industries}
+
+    return {"reportDate": None, "industries": []}
 
 
 # 把 AKShare 的日期类型统一为接口使用的 ISO 日历日期。
@@ -236,6 +281,31 @@ def fund_performance(fund_code: str):
         return jsonify(message="基金历史表现暂时无法获取"), 502
 
     return jsonify(points=points)
+
+
+@app.get("/v1/funds/<fund_code>/portfolio")
+def fund_portfolio(fund_code: str):
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码应为六位数字"), 400
+    try:
+        return jsonify(collect_portfolio(fund_code))
+    except Exception:
+        app.logger.exception("获取基金 %s 的资产配置和股票持仓失败", fund_code)
+        return jsonify(message="暂时无法获取基金资产配置和股票持仓"), 502
+
+
+@app.get("/v1/funds/<fund_code>/industries")
+def fund_industries(fund_code: str):
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码必须是六位数字"), 400
+
+    try:
+        data = collect_fund_industries(fund_code)
+    except Exception:
+        app.logger.exception("获取基金 %s 的行业配置失败", fund_code)
+        return jsonify(message="基金行业配置暂时无法获取"), 502
+
+    return jsonify(data)
 
 
 @app.get("/v1/market/trading-days")

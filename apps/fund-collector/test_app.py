@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +24,18 @@ class FakeNavFrame:
 
 
 class FakePerformanceFrame:
+    def __init__(self, rows):
+        self.rows = rows
+        self.empty = not rows
+
+    def __getitem__(self, _columns):
+        return self
+
+    def itertuples(self, index=False, name=None):
+        return iter(self.rows)
+
+
+class FakeIndustryFrame:
     def __init__(self, rows):
         self.rows = rows
         self.empty = not rows
@@ -189,6 +202,68 @@ class FundPerformanceRouteTest(unittest.TestCase):
     def test_rejects_invalid_code_and_reports_upstream_failure(self, _collect):
         invalid = self.client.get("/v1/funds/abc/performance")
         failed = self.client.get("/v1/funds/001577/performance")
+
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(failed.status_code, 502)
+
+
+class FundIndustryRouteTest(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    @patch("app.ak.fund_portfolio_industry_allocation_em")
+    def test_returns_only_latest_report_sorted_and_deduplicated(self, collect):
+        year = datetime.now(timezone(timedelta(hours=8))).year
+        collect.side_effect = [
+            FakeIndustryFrame([
+                ("2026-06-30", "制造业", 50),
+                ("2026-09-30", "电力设备", 22.23),
+                ("2026-09-30", "制造业", 45.58),
+                ("2026-09-30", "合计", 100),
+                ("2026-09-30", "电力设备", 22.23),
+            ])
+        ]
+
+        response = self.client.get("/v1/funds/001577/industries")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {
+            "reportDate": "2026-09-30",
+            "industries": [
+                {"name": "制造业", "weight": 45.58},
+                {"name": "电力设备", "weight": 22.23},
+            ],
+        })
+        collect.assert_called_once_with(symbol="001577", date=str(year))
+
+    @patch("app.ak.fund_portfolio_industry_allocation_em")
+    def test_uses_previous_year_if_current_year_has_no_report(self, collect):
+        year = datetime.now(timezone(timedelta(hours=8))).year
+        collect.side_effect = [
+            ValueError("Length mismatch: Expected axis has 1 elements, new values have 17 elements"),
+            FakeIndustryFrame([("2025-09-30", "制造业", "12.5")]),
+        ]
+
+        response = self.client.get("/v1/funds/001577/industries")
+
+        self.assertEqual(response.get_json(), {
+            "reportDate": "2025-09-30",
+            "industries": [{"name": "制造业", "weight": 12.5}],
+        })
+        self.assertEqual(collect.call_args_list[0].kwargs["date"], str(year))
+        self.assertEqual(collect.call_args_list[1].kwargs["date"], str(year - 1))
+
+    @patch("app.ak.fund_portfolio_industry_allocation_em", return_value=FakeIndustryFrame([]))
+    def test_returns_empty_when_both_years_have_no_report(self, _collect):
+        response = self.client.get("/v1/funds/001577/industries")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"reportDate": None, "industries": []})
+
+    @patch("app.ak.fund_portfolio_industry_allocation_em", side_effect=RuntimeError("upstream unavailable"))
+    def test_rejects_invalid_code_and_reports_upstream_failure(self, _collect):
+        invalid = self.client.get("/v1/funds/abc/industries")
+        failed = self.client.get("/v1/funds/001577/industries")
 
         self.assertEqual(invalid.status_code, 400)
         self.assertEqual(failed.status_code, 502)
