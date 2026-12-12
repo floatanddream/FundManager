@@ -8,6 +8,15 @@ import { EmptyState } from '@/components/EmptyState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { displayedFundName, formatDate, formatMoney, formatProfit, formatQuantity, percentage, profitClass, unitPrice } from '@/lib/format'
 
+const estimateTime = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+})
+
 /** 组合当前基金的持仓汇总、交易历史与固定基金的录入入口。 */
 export function PositionPage({
     detail,
@@ -41,6 +50,7 @@ export function PositionPage({
     const holdingYield = activePosition.cost === 0
         ? 0
         : activePosition.holdingProfit / activePosition.cost * 100
+    const estimate = detail?.intradayEstimate
 
     return (
         <div className="position-page">
@@ -99,6 +109,43 @@ export function PositionPage({
                     </div>
                 </div>
             </Card>
+
+            {activePosition.shares > 0 && detail && (
+                <Card className="panel-card">
+                    <CardHeader className="panel-header">
+                        <CardTitle>盘中估值</CardTitle>
+                        {estimate && (
+                            <p><time dateTime={estimate.estimatedAt}>{estimateTime.format(new Date(estimate.estimatedAt))}</time> 北京时间</p>
+                        )}
+                    </CardHeader>
+                    <CardContent>
+                        {estimate ? (
+                            <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
+                                <div>
+                                    <dt className="text-muted-foreground">估算净值</dt>
+                                    <dd className="mt-1 font-semibold">{unitPrice.format(estimate.nav)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-muted-foreground">预估涨跌</dt>
+                                    <dd className={`mt-1 font-semibold ${profitClass(estimate.changePercent)}`}>
+                                        {estimate.changePercent > 0 ? '+' : ''}{percentage.format(estimate.changePercent)}%
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-muted-foreground">预估市值</dt>
+                                    <dd className="mt-1 font-semibold">{formatMoney(estimate.value)}</dd>
+                                </div>
+                                <div>
+                                    <dt className="text-muted-foreground">预估持有盈亏</dt>
+                                    <dd className={`mt-1 font-semibold ${profitClass(estimate.holdingProfit)}`}>
+                                        {formatProfit(estimate.holdingProfit)}
+                                    </dd>
+                                </div>
+                            </dl>
+                        ) : <p className="text-sm text-muted-foreground">暂无盘中估值</p>}
+                    </CardContent>
+                </Card>
+            )}
 
             <Card className="panel-card detail-history-card">
                 <CardHeader className="panel-header">

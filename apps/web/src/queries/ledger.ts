@@ -41,6 +41,7 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
         queryKey: ['ledger', session.id, 'position', fundCode],
         queryFn: ({ signal }) => getPosition(session.token, fundCode ?? '', signal),
         enabled: fundCode !== null,
+        refetchInterval: 5 * 60_000,
     })
 
     function refresh() {
