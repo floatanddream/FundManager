@@ -1,3 +1,5 @@
+import type { FundFiltersResponse, FundListQuery, FundListResponse } from '@fundmanager/contracts'
+
 /** 市场目录与用户账本分开存储，代码保留前导零。 */
 export interface CatalogFund {
     fundCode: string    //六位基金代码(必填)
@@ -52,6 +54,10 @@ export interface SyncState {
 
 /** 批量更新返回实际变更行数，长批次可在事务之间取消。 */
 export interface CatalogStore {
+    search(query: FundListQuery, held: ReadonlySet<string>): FundListResponse
+
+    filters(): FundFiltersResponse
+
     upsertFunds(items: CatalogFund[], signal?: AbortSignal): Promise<number>
 
     upsertQuotes(items: MarketQuote[], signal?: AbortSignal): Promise<number>

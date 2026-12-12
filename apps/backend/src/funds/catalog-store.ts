@@ -1,5 +1,6 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type { DatabaseSync } from 'node:sqlite'
+import { searchFunds } from './catalog-search.js'
 import type { CatalogStore, FundTag, MarketQuote, SyncState } from './catalog-types.js'
 
 const batchSize = 500
@@ -91,6 +92,20 @@ export function createCatalogStore(database: DatabaseSync): CatalogStore {
             ))
     `)
     return {
+        search(query, held) {
+            return searchFunds(database, query, held)
+        },
+
+        filters() {
+            const types = database.prepare(`
+                SELECT DISTINCT coalesce(fund_type, '未分类') AS name FROM funds ORDER BY name
+            `).all().map((row) => String(row.name))
+            const tags = this.listTags()
+            const options = (kind: FundTag['category']) => tags.filter((tag) => tag.category === kind)
+                .map(({ tagCode, tagName }) => ({ tagCode, tagName }))
+            return { types, industries: options('industry'), concepts: options('concept') }
+        },
+
         async upsertFunds(items, signal) {
             return processBatches(items, signal, (batch) => withTransaction(database, () => {
                 let changed = 0
