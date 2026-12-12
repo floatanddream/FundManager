@@ -1,6 +1,7 @@
 {
     "name": "fundmanager",
     "private": true,
+    "license": "Apache-2.0",
     "packageManager": "pnpm@12.28.0",
     "scripts": {
         "dev": "pnpm --parallel --filter web --filter backend run dev",

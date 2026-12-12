@@ -1,0 +1,13 @@
+FundManager
+Copyright 2026 floatanddream <a2501509140@gmail.com>
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components included or required by this project keep their own
+licenses. Refer to apps/backend/package.json, apps/web/package.json,
+packages/contracts/package.json and apps/fund-collector/requirements.txt for the
+exact dependency list, and to each dependency's own LICENSE file for its terms.
+
+This license covers the source code in this repository only. Fund NAV, intraday
+estimates, disclosed holdings and trading-calendar data are retrieved at runtime
+from public sources and are not relicensed here.

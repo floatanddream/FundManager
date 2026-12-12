@@ -2,6 +2,7 @@
     "name": "@fundmanager/contracts",
     "version": "0.0.0",
     "private": true,
+    "license": "Apache-2.0",
     "types": "./src/index.ts",
     "exports": {
         ".": {

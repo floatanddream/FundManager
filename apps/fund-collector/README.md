@@ -1,14 +1,12 @@
-# 基金净值采集器
+# fund-collector
 
-通过 AKShare 查询最新和历史确认单位净值，从天天基金公开接口读取盘中估值，并根据上交所年度通知生成已公告年份的交易日历。Fastify 将确认净值和盘中估值分别保存到 `fund_navs` 和 `fund_intraday_estimates`。
+> FundManager 的数据采集器：向上游公开接口取确认净值、历史走势、行业配置、盘中估值和交易日历，整理成 Fastify 能直接入库的 JSON。
 
-`GET /v1/funds/001577/nav-history?startDate=2026-12-07&endDate=2026-12-11` 返回按日期升序排列的 `navs`。起止日期均必填且包含当天，每项包含 `fundCode`、`navDate` 和 `nav`。区间无净值时返回空数组，上游请求失败时返回 HTTP 502。
+Python 3.12 + Flask + AKShare。**只读**，不写任何数据库；所有结果由后端二次校验后入库。采集器本身不缓存，缓存与重试策略在后端。
 
-`GET /v1/funds/001577/performance` 返回基金完整历史走势，`points` 按日期升序排列。每项包含单位净值 `nav`、累计净值 `cumulativeNav` 和平台日增长率 `changePercent`（百分数）；上游未提供累计净值或日增长率时对应字段为 `null`。上游请求失败时返回 HTTP 502。
+## 启动
 
-## 本机开发
-
-在 `apps/fund-collector/` 使用 Python 3.12 和 uv 管理虚拟环境。如果已有 `.venv`，可以直接安装依赖。
+在 `apps/fund-collector/` 下用 Python 3.12 与 uv 管理虚拟环境：
 
 ```powershell
 uv venv .venv --python 3.12
@@ -16,29 +14,79 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 uv run --python .venv\Scripts\python.exe waitress-serve --listen=127.0.0.1:8000 app:app
 ```
 
-使用 Flask 进程内客户端执行离线测试。
+启动后把地址配给后端：`$env:FUND_NAV_COLLECTOR_URL = 'http://127.0.0.1:8000'`。后端在交易日 09:30–11:30、13:00–15:00 每 5 分钟取一次盘中估值，20:30 / 22:00 / 23:30 与次日 09:00 取确认净值，并回填持仓基金缺失的历史净值。
+
+没有 uv 时用标准库建虚拟环境也能跑：
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\waitress-serve.exe --listen=127.0.0.1:8000 app:app
+```
+
+不启动采集器也能记账，只是没有自动净值；手工录入交易时仍需自己填成交净值。
+
+## 接口
+
+所有接口在 `/v1` 下，成功返回 200 + JSON，参数错误 400，上游请求失败 502。
+
+| 接口 | 参数 | 返回 | 失败语义 |
+| --- | --- | --- | --- |
+| `GET /v1/funds/{code}/confirmed-nav` | — | `{ quote: { fundCode, navDate, nav } }`，无可用净值时 `quote: null` | 上游异常 502 |
+| `GET /v1/funds/{code}/nav-history` | `startDate`、`endDate`（必填，含当天） | `{ navs: [{ fundCode, navDate, nav }] }`，按日期升序，区间无数据返回空数组 | 上游异常 502 |
+| `GET /v1/funds/{code}/performance` | — | `{ points: [{ date, nav, cumulativeNav, changePercent }] }`，百分数按百分点给出，缺字段为 `null` | 上游异常 502 |
+| `GET /v1/funds/{code}/industries` | — | `{ reportDate, industries: [{ name, weight }] }`，只保留最新报告期；暂无披露时 `reportDate: null` + 空数组 | 上游异常 502 |
+| `GET /v1/funds/{code}/intraday-estimate` | — | `{ estimate: { fundCode, tradeDate, estimatedAt, nav, changePercent } }`，无估值时 `estimate: null` | 上游异常 502 |
+| `GET /v1/market/trading-days` | `start`、`end` | `{ dates: ["YYYY-MM-DD"] }` | 请求跨到尚未录入的年份时 **503** |
+
+示例：
+
+```powershell
+curl.exe -sS "http://127.0.0.1:8000/v1/funds/001577/nav-history?startDate=2026-12-07&endDate=2026-12-11"
+curl.exe -sS "http://127.0.0.1:8000/v1/funds/001557/confirmed-nav"
+curl.exe -sS "http://127.0.0.1:8000/v1/market/trading-days?start=2026-01-01&end=2026-12-31"
+```
+
+## 数据来源
+
+| 数据 | 来源 | 备注 |
+| --- | --- | --- |
+| 确认单位净值、历史净值、累计净值、日增长率 | AKShare `fund_open_fund_info_em`（天天基金） | 单位净值与累计净值可能不同口径，前端分开显示 |
+| 基金行业配置 | AKShare `fund_portfolio_industry_allocation_em` | 只取最近两个年度中最新可用报告期，剔除「合计 / 总计 / 未分类 / 未知」等合计行 |
+| 盘中估值 | 天天基金 H5 `FundValuationLast` | 字段 `GSZ` 为估算净值，`GSZZL` 为估算涨跌幅，`GZTIME` 为**北京时间**，接口统一转成 UTC 的 `estimatedAt` |
+| 交易日历 | 上交所年度休市安排公告 | 周一至周五扣除公告休市日；**不按普通工作日推算未公告年份** |
+
+交易日历来源：[上交所 2025 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20241223_10767110.shtml)、[上交所 2026 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20251222_10802510.shtml)。
+
+## 实测过的坑
+
+- **盘中估值不是每只基金都有**。2026-12-12 抽检：`001557` 返回的是上一交易日的估值，`001577` 直接 `estimate: null`。所以后端按「当日是否有估值点」决定画不画盘中曲线，缺数据就显示「暂无盘中估值」，不拿确认净值凑。
+- **行业接口在未披露年份会抛异常**。AKShare 对无数据年份只生成序号列，直接设列名会 `Length mismatch`，代码据此跳过并回退上一年，而不是当上游故障返回 502。
+- **交易日历按年份硬编码**。新一年公告未出时请求会 503，后端的自动任务会等日历补齐；这是有意的，宁可少采一轮也不要按错的日子算净值日。
+- **上游失败不一定报错**。判断成功要看内容是否可解析、数值是否有效，而不是只看状态码。
+
+## 测试
+
+离线单测，用 Flask 进程内客户端，不打真实网络：
 
 ```powershell
 uv run --offline --python .venv\Scripts\python.exe python -B -m unittest -v
 ```
 
-采集器由开发者启动。`GET http://127.0.0.1:8000/v1/funds/001557/confirmed-nav` 返回 `quote`，其中 `fundCode` 为基金代码，`navDate` 为净值日期，`nav` 为单位净值。无可用净值时返回 `quote: null`，上游请求失败时返回 HTTP 502。
-
-`GET /v1/funds/{基金代码}/intraday-estimate` 返回 `estimate`。`tradeDate` 是上游 `GZTIME` 的北京时间日期，`estimatedAt` 是同一时刻的 UTC 表示。`nav` 对应 `GSZ`，`changePercent` 对应 `GSZZL`。接口使用天天基金 H5 的 `FundValuationLast`。2026-12-12 抽检时，`001557` 返回上一交易日的估值，`001577` 返回 `estimate: null`。
-
-`GET /v1/market/trading-days?start=2026-01-01&end=2026-12-31` 返回 `{"dates":["YYYY-MM-DD"]}`。当前日历由上交所已发布的 2025、2026 年休市安排生成，周一至周五扣除公告休市日期；请求范围跨越尚未录入的年份时返回 HTTP 503，不会按普通工作日推算。
-
-交易日历来源：[上交所 2025 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20241223_10767110.shtml)、[上交所 2026 年休市安排](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20251222_10802510.shtml)。
-
-Fastify 的配置和手动同步命令见[开发说明](../../docs/monorepo.md#手动同步确认净值)。
-
 ## 容器部署
 
-本机使用虚拟环境即可。需要以容器部署时，可在仓库根目录执行以下命令。
+构建上下文是**仓库根目录**，因为镜像里要带上根目录的 `LICENSE` 与 `NOTICE`（Apache-2.0 要求分发时随附）：
 
 ```powershell
-docker build -t fundmanager-fund-collector apps/fund-collector
+docker build -f apps/fund-collector/Dockerfile -t fundmanager-fund-collector .
 docker run --rm -p 127.0.0.1:8000:8000 fundmanager-fund-collector
 ```
 
-Fastify 和采集器同在容器网络时，使用采集器的内部主机名配置 `FUND_NAV_COLLECTOR_URL`。采集接口用于本机或内部网络。
+根目录的 `.dockerignore` 会排除 `node_modules`、`.venv`、`__pycache__` 和数据库文件，上下文不会把整个仓库塞进去。
+
+Fastify 与采集器同在容器网络时，把 `FUND_NAV_COLLECTOR_URL` 配成容器内部主机名。**采集器不设鉴权**，只用于本机或可信内网，不要直接暴露公网。
+
+## 注意
+
+- 采集器由开发者手动启动，`AGENTS.md` 规定 agent 不得擅自拉起服务实例。
+- 依赖版本在 `requirements.txt` 中固定（`akshare` 1.20.77、`Flask` 3.1.3、`requests` 2.34.2、`waitress` 3.0.2）；AKShare 上游改动频繁，升级依赖后先跑一遍单测再信它。

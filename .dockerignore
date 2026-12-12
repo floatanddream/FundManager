@@ -1,0 +1,12 @@
+.git
+.workbuddy
+docs
+node_modules
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+*.tsbuildinfo
