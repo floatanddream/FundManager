@@ -1,4 +1,13 @@
-import type { AssetSummaryResponse, CreateTradeRequest, PositionDetailResponse, TradeListItem, TradeResponse } from '@fundmanager/contracts'
+import type {
+    AssetSummaryResponse,
+    ConfirmTradeOrderRequest,
+    CreateTradeOrderRequest,
+    CreateTradeRequest,
+    PositionDetailResponse,
+    TradeListItem,
+    TradeOrderResponse,
+    TradeResponse
+} from '@fundmanager/contracts'
 import { requestJson } from '@/api/client'
 
 /** 返回当前账本资产汇总，包含持有基金和已实现盈亏。 */
@@ -22,5 +31,41 @@ export function createTrade(token: string, trade: CreateTradeRequest, idempotenc
         method: 'POST',
         headers: { 'Idempotency-Key': idempotencyKey },
         body: JSON.stringify(trade),
+    }, false)
+}
+
+/** 返回当前账本中的待确认交易和历史申请。 */
+export function getTradeOrders(token: string, signal?: AbortSignal) {
+    return requestJson<TradeOrderResponse[]>('/api/trade-orders', token, { signal })
+}
+
+/** 提交申购或赎回申请，网络重试时由幂等键避免重复创建。 */
+export function createTradeOrder(token: string, order: CreateTradeOrderRequest, idempotencyKey: string) {
+    return requestJson<TradeOrderResponse>('/api/trade-orders', token, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify(order),
+    }, false)
+}
+
+/** 根据销售平台确认单录入实际成交信息。 */
+export function confirmTradeOrder(token: string, id: string, confirmation: ConfirmTradeOrderRequest) {
+    return requestJson<TradeOrderResponse>(`/api/trade-orders/${encodeURIComponent(id)}/confirm`, token, {
+        method: 'POST',
+        body: JSON.stringify(confirmation),
+    }, false)
+}
+
+/** 撤销仍待确认的申购或赎回申请。 */
+export function cancelTradeOrder(token: string, id: string) {
+    return requestJson<TradeOrderResponse>(`/api/trade-orders/${encodeURIComponent(id)}/cancel`, token, {
+        method: 'POST',
+    }, false)
+}
+
+/** 将确认后的赎回申请标记为已到账。 */
+export function settleTradeOrder(token: string, id: string) {
+    return requestJson<TradeOrderResponse>(`/api/trade-orders/${encodeURIComponent(id)}/settle`, token, {
+        method: 'POST',
     }, false)
 }

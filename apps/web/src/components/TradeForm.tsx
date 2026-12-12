@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { localDate } from '@/lib/format'
+import { localDate, tradeTypeLabel } from '@/lib/format'
 import { validateTradeDraft, type TradeDraft } from '@/lib/trade-form'
 import { fundNameQuery } from '@/queries/funds'
 import { useSession } from '@/stores/session'
@@ -39,6 +39,7 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
         shares: '',
         nav: '',
         fee: '0',
+        dividendAmount: '',
     }))
     const [submitError, setSubmitError] = useState('')
     const [lastFailedTrade, setLastFailedTrade] = useState<CreateTradeRequest | null>(null)
@@ -121,7 +122,15 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
             clearSubmitState()
             fundLookup.current?.abort()
             setFundLookupMessage('')
-            setForm((current) => ({ ...current, fundCode: '', fundName: '', shares: '', nav: '', fee: '0' }))
+            setForm((current) => ({
+                ...current,
+                fundCode: '',
+                fundName: '',
+                shares: '',
+                nav: '',
+                fee: '0',
+                dividendAmount: '',
+            }))
             onSaved?.()
         } catch (failure) {
             const { status, message } = failure as ApiFailure
@@ -132,7 +141,7 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
         }
     }
 
-    const action = tradeType === 'buy' ? '申购' : '赎回'
+    const action = tradeTypeLabel(tradeType)
     const saveButton = <Button type="submit" disabled={submitting}>{submitting ? '正在保存…' : `记录${action}`}</Button>
 
     return (
@@ -144,7 +153,8 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                     className="trade-segment"
                     disabled={submitting}
                     onValueChange={(value) => {
-                        if (value === 'buy' || value === 'sell') {
+                        if (value === 'buy' || value === 'sell'
+                            || value === 'cash_dividend' || value === 'dividend_reinvestment') {
                             setTradeType(value)
                             clearSubmitState()
                         }
@@ -157,6 +167,14 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                     <label className={`trade-option ${tradeType === 'sell' ? 'selected' : ''}`}>
                         <RadioGroupItem value="sell" />
                         <span>赎回</span>
+                    </label>
+                    <label className={`trade-option ${tradeType === 'cash_dividend' ? 'selected' : ''}`}>
+                        <RadioGroupItem value="cash_dividend" />
+                        <span>现金分红</span>
+                    </label>
+                    <label className={`trade-option ${tradeType === 'dividend_reinvestment' ? 'selected' : ''}`}>
+                        <RadioGroupItem value="dividend_reinvestment" />
+                        <span>红利再投</span>
                     </label>
                 </RadioGroup>
             )}
@@ -199,7 +217,7 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                             </div>
                         </>
                     )}
-                    <TradeFieldInputs fields={form} onChange={updateForm} />
+                    <TradeFieldInputs fields={form} type={tradeType} onChange={updateForm} />
                 </fieldset>
                 {submitError ? (
                     <div className="form-error" role="alert">
@@ -227,7 +245,11 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
                     </DialogFooter>
                 ) : (
                     <div className="trade-form-footer">
-                        <span>金额由确认份额、单位净值与手续费计算</span>
+                        <span>{tradeType === 'cash_dividend'
+                            ? '填写平台确认的分红实到账金额'
+                            : tradeType === 'dividend_reinvestment'
+                                ? '填写平台确认的新增份额与实际转投金额'
+                                : '金额由确认份额、单位净值与手续费计算'}</span>
                         {saveButton}
                     </div>
                 )}
@@ -236,17 +258,20 @@ export function TradeForm({ fund, initialType = 'buy', submitting, onRecordTrade
     )
 }
 
-function TradeFieldInputs({ fields, onChange }: {
+function TradeFieldInputs({ fields, type, onChange }: {
     fields: TradeFields
+
+    type: TradeType
 
     onChange: (field: keyof TradeFields, value: string) => void
 }) {
     const id = useId()
+    const isDividend = type === 'cash_dividend' || type === 'dividend_reinvestment'
 
     return (
         <>
             <div className="form-field">
-                <label htmlFor={id + '-date'}>确认日期</label>
+                <label htmlFor={id + '-date'}>{type === 'cash_dividend' ? '到账日期' : '确认日期'}</label>
                 <Input
                     id={id + '-date'}
                     type="date"
@@ -255,47 +280,72 @@ function TradeFieldInputs({ fields, onChange }: {
                     required
                 />
             </div>
-            <div className="form-field">
-                <label htmlFor={id + '-shares'}>确认份额</label>
-                <Input
-                    id={id + '-shares'}
-                    type="number"
-                    min="0.000001"
-                    step="0.000001"
-                    inputMode="decimal"
-                    value={fields.shares}
-                    onChange={(event) => onChange('shares', event.target.value)}
-                    placeholder="0.000000"
-                    required
-                />
-            </div>
-            <div className="form-field">
-                <label htmlFor={id + '-nav'}>成交单位净值</label>
-                <Input
-                    id={id + '-nav'}
-                    type="number"
-                    min="0.00000001"
-                    step="0.00000001"
-                    inputMode="decimal"
-                    value={fields.nav}
-                    onChange={(event) => onChange('nav', event.target.value)}
-                    placeholder="0.00000000"
-                    required
-                />
-            </div>
-            <div className="form-field">
-                <label htmlFor={id + '-fee'}>手续费</label>
-                <Input
-                    id={id + '-fee'}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    inputMode="decimal"
-                    value={fields.fee}
-                    onChange={(event) => onChange('fee', event.target.value)}
-                    required
-                />
-            </div>
+            {type !== 'cash_dividend' ? (
+                <div className="form-field">
+                    <label htmlFor={id + '-shares'}>
+                        {type === 'dividend_reinvestment' ? '确认新增份额' : '确认份额'}
+                    </label>
+                    <Input
+                        id={id + '-shares'}
+                        type="number"
+                        min="0.000001"
+                        step="0.000001"
+                        inputMode="decimal"
+                        value={fields.shares}
+                        onChange={(event) => onChange('shares', event.target.value)}
+                        placeholder="0.000000"
+                        required
+                    />
+                </div>
+            ) : null}
+            {isDividend ? (
+                <div className="form-field">
+                    <label htmlFor={id + '-dividend-amount'}>
+                        {type === 'cash_dividend' ? '分红实到账金额' : '实际转投金额'}
+                    </label>
+                    <Input
+                        id={id + '-dividend-amount'}
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        inputMode="decimal"
+                        value={fields.dividendAmount}
+                        onChange={(event) => onChange('dividendAmount', event.target.value)}
+                        placeholder="0.00"
+                        required
+                    />
+                </div>
+            ) : (
+                <>
+                    <div className="form-field">
+                        <label htmlFor={id + '-nav'}>成交单位净值</label>
+                        <Input
+                            id={id + '-nav'}
+                            type="number"
+                            min="0.00000001"
+                            step="0.00000001"
+                            inputMode="decimal"
+                            value={fields.nav}
+                            onChange={(event) => onChange('nav', event.target.value)}
+                            placeholder="0.00000000"
+                            required
+                        />
+                    </div>
+                    <div className="form-field">
+                        <label htmlFor={id + '-fee'}>手续费</label>
+                        <Input
+                            id={id + '-fee'}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            value={fields.fee}
+                            onChange={(event) => onChange('fee', event.target.value)}
+                            required
+                        />
+                    </div>
+                </>
+            )}
         </>
     )
 }

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { displayedFundName, formatDate, formatMoney, formatProfit, percentage, profitClass } from '@/lib/format'
+import { displayedFundName, formatDate, formatMoney, formatProfit, percentage, profitClass, tradeTypeLabel } from '@/lib/format'
 
 function MetricCard({
     label,
@@ -76,7 +76,7 @@ export function AssetsPage({ assets, trades, loading }: {
                 <MetricCard
                     label="已实现盈亏"
                     value={formatMoney(assets.realizedProfit)}
-                    detail="已完成赎回等交易"
+                    detail="包含赎回与分红"
                     icon={BadgeCheck}
                     valueClass={profitClass(assets.realizedProfit)}
                 />
@@ -233,13 +233,17 @@ export function AssetsPage({ assets, trades, loading }: {
                                             <div className={`trade-type-icon ${trade.type}`}>
                                                 {trade.type === 'buy'
                                                     ? <ArrowDownLeft aria-hidden="true" size={17} />
-                                                    : <ArrowUpRight aria-hidden="true" size={17} />}
+                                                    : trade.type === 'sell'
+                                                        ? <ArrowUpRight aria-hidden="true" size={17} />
+                                                        : <Coins aria-hidden="true" size={17} />}
                                             </div>
                                             <div className="recent-name">
                                                 <strong>{displayedFundName(trade)}</strong>
                                                 <span>{formatDate(trade.date)}</span>
                                             </div>
-                                            <span className="recent-action">{trade.type === 'buy' ? '申购' : '赎回'}</span>
+                                            <span className="recent-action">
+                                                {tradeTypeLabel(trade.type)}
+                                            </span>
                                         </div>
                                     ))}
                                 </div>

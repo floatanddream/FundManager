@@ -10,6 +10,7 @@ describe('validateTradeDraft', () => {
             shares: '0.123456',
             nav: '1.23456789',
             fee: '0.01',
+            dividendAmount: '',
         }, 'buy')
 
         expect(result.error).toBe('')
@@ -21,6 +22,49 @@ describe('validateTradeDraft', () => {
             shares: 0.123456,
             nav: 1.23456789,
             fee: 0.01,
+        })
+    })
+
+    it('records a cash dividend as the confirmed net amount received', () => {
+        const result = validateTradeDraft({
+            fundCode: '001557',
+            fundName: '天弘中证500指数增强C',
+            date: '2026-12-09',
+            shares: '',
+            nav: '',
+            fee: '0',
+            dividendAmount: '12.34',
+        }, 'cash_dividend')
+
+        expect(result.error).toBe('')
+        expect(result.trade).toEqual({
+            fundCode: '001557',
+            fundName: '天弘中证500指数增强C',
+            type: 'cash_dividend',
+            date: '2026-12-09',
+            dividendAmount: 12.34,
+        })
+    })
+
+    it('records reinvested shares and actual reinvestment amount', () => {
+        const result = validateTradeDraft({
+            fundCode: '001557',
+            fundName: '天弘中证500指数增强C',
+            date: '2026-12-09',
+            shares: '10.123456',
+            nav: '',
+            fee: '0',
+            dividendAmount: '12.34',
+        }, 'dividend_reinvestment')
+
+        expect(result.error).toBe('')
+        expect(result.trade).toEqual({
+            fundCode: '001557',
+            fundName: '天弘中证500指数增强C',
+            type: 'dividend_reinvestment',
+            date: '2026-12-09',
+            shares: 10.123456,
+            dividendAmount: 12.34,
         })
     })
 
@@ -43,6 +87,7 @@ describe('validateTradeDraft', () => {
             shares: '1.000000',
             nav: '1.23456789',
             fee: '0.01',
+            dividendAmount: '',
             [field]: value,
         }
 

@@ -3,7 +3,7 @@ import type { PositionResponse, TradeType } from '@fundmanager/contracts'
 import { TradeForm, type RecordTrade } from '@/components/TradeForm'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { displayedFundName } from '@/lib/format'
+import { displayedFundName, tradeTypeLabel } from '@/lib/format'
 
 /** 根据入口确定交易类型，保存成功后关闭弹窗。 */
 export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
@@ -15,7 +15,7 @@ export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
 }) {
     const [open, setOpen] = useState(false)
     const [type, setType] = useState<TradeType>('buy')
-    const action = type === 'buy' ? '申购' : '赎回'
+    const action = tradeTypeLabel(type)
     const fundName = displayedFundName(position)
 
     return (
@@ -29,6 +29,12 @@ export function PositionTradeDialog({ position, submitting, onRecordTrade }: {
             </DialogTrigger>
             <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('sell')}>
                 赎回
+            </DialogTrigger>
+            <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('cash_dividend')}>
+                现金分红
+            </DialogTrigger>
+            <DialogTrigger render={<Button variant="outline" />} onClick={() => setType('dividend_reinvestment')}>
+                红利再投
             </DialogTrigger>
             <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" showCloseButton={false}>
                 <DialogHeader>

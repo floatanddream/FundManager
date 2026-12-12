@@ -41,7 +41,7 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
     const route = useRoute()
     const client = useQueryClient()
     const setSession = useSession((state) => state.setSession)
-    const { assets, trades, position, refresh, tradeMutation } = useLedger(
+    const { assets, trades, tradeOrders, position, refresh, tradeMutation, orderActions } = useLedger(
         session, route.page === 'position' ? route.fundCode : null,
     )
     const assetData = assets.data ?? emptyAssets
@@ -49,9 +49,9 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
     const currentPosition = route.page === 'position'
         ? position.data?.position ?? assetData.positions.find((item) => item.fundCode === route.fundCode)
         : undefined
-    const refreshing = assets.isFetching || trades.isFetching || position.isFetching
-    const loading = assets.isPending || trades.isPending
-    const error = (assets.error ?? trades.error ?? position.error)?.message
+    const refreshing = assets.isFetching || trades.isFetching || tradeOrders.isFetching || position.isFetching
+    const loading = assets.isPending || trades.isPending || tradeOrders.isPending
+    const error = (assets.error ?? trades.error ?? tradeOrders.error ?? position.error)?.message
     const recordTrade: RecordTrade = async (trade, idempotencyKey) => {
         await tradeMutation.mutateAsync({ trade, idempotencyKey })
     }
@@ -67,7 +67,7 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
             route={route}
             currentPosition={currentPosition}
             refreshing={refreshing}
-            submitting={tradeMutation.isPending}
+            submitting={tradeMutation.isPending || orderActions.orderSubmitting}
             error={error}
             refreshData={() => void refresh()}
             onDisconnect={disconnect}
@@ -75,10 +75,12 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
             {route.page === 'assets' ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} /> : null}
             <LedgerPage
                 trades={tradeData}
+                tradeOrders={tradeOrders.data ?? []}
                 loading={loading}
                 hidden={route.page !== 'ledger'}
                 submitting={tradeMutation.isPending}
                 onRecordTrade={recordTrade}
+                {...orderActions}
             />
             {route.page === 'position' ? (
                 <PositionPage
@@ -88,6 +90,8 @@ function ConnectedLedger({ session }: { session: LedgerSession }) {
                     onOpenLedger={() => navigate({ page: 'ledger' })}
                     onRecordTrade={recordTrade}
                     submitting={tradeMutation.isPending}
+                    tradeOrders={(tradeOrders.data ?? []).filter((order) => order.fundCode === route.fundCode)}
+                    {...orderActions}
                 />
             ) : null}
         </AppLayout>

@@ -1,12 +1,16 @@
 import { BadgeCheck, BookOpenText, Clock3 } from 'lucide-react'
-import type { PositionDetailResponse, PositionResponse } from '@fundmanager/contracts'
+import type { PositionDetailResponse, PositionResponse, TradeOrderResponse } from '@fundmanager/contracts'
 import type { RecordTrade } from '@/components/TradeForm'
 import { PositionTradeDialog } from './PositionTradeDialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/EmptyState'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { displayedFundName, formatDate, formatMoney, formatProfit, formatQuantity, percentage, profitClass, unitPrice } from '@/lib/format'
+import { TradeRecordCells } from '@/components/TradeRecordCells'
+import { TradeOrders, type ConfirmOrder, type CreateOrder, type UpdateOrder } from '@/components/trade-orders'
+import {
+    displayedFundName, formatDate, formatMoney, formatProfit, formatQuantity, percentage, profitClass, unitPrice,
+} from '@/lib/format'
 
 const estimateTime = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai',
@@ -25,6 +29,12 @@ export function PositionPage({
     onOpenLedger,
     onRecordTrade,
     submitting,
+    tradeOrders,
+    onCreateOrder,
+    onConfirmOrder,
+    onCancelOrder,
+    onSettleOrder,
+    orderSubmitting,
 }: {
     detail: PositionDetailResponse | null
     position: PositionResponse | undefined
@@ -32,6 +42,12 @@ export function PositionPage({
     onOpenLedger: () => void
     onRecordTrade: RecordTrade
     submitting: boolean
+    tradeOrders: TradeOrderResponse[]
+    onCreateOrder: CreateOrder
+    onConfirmOrder: ConfirmOrder
+    onCancelOrder: UpdateOrder
+    onSettleOrder: UpdateOrder
+    orderSubmitting: boolean
 }) {
     const activePosition = detail?.position ?? position
 
@@ -83,6 +99,7 @@ export function PositionPage({
                 </div>
                 <div className="position-metrics">
                     <div><span>持有份额</span><strong>{formatQuantity(activePosition.shares)}</strong></div>
+                    <div><span>可用份额</span><strong>{formatQuantity(activePosition.availableShares)}</strong></div>
                     <div><span>持仓成本</span><strong>{formatMoney(activePosition.cost)}</strong></div>
                     <div><span>单位净值</span><strong>{unitPrice.format(activePosition.nav)}</strong></div>
                     <div>
@@ -96,7 +113,7 @@ export function PositionPage({
                         </strong>
                     </div>
                     <div>
-                        <span>已实现盈亏</span>
+                        <span>已实现盈亏（含分红）</span>
                         <strong className={profitClass(activePosition.realizedProfit)}>
                             {formatProfit(activePosition.realizedProfit)}
                         </strong>
@@ -147,6 +164,22 @@ export function PositionPage({
                 </Card>
             )}
 
+            <TradeOrders
+                key={activePosition.fundCode}
+                orders={tradeOrders}
+                fundCode={activePosition.fundCode}
+                fundName={displayedFundName(activePosition)}
+                availableShares={activePosition.availableShares}
+                loading={!detail}
+                submitting={orderSubmitting}
+                showForm
+                collapsibleForm
+                onCreate={onCreateOrder}
+                onConfirm={onConfirmOrder}
+                onCancel={onCancelOrder}
+                onSettle={onSettleOrder}
+            />
+
             <Card className="panel-card detail-history-card">
                 <CardHeader className="panel-header">
                     <div>
@@ -184,29 +217,19 @@ export function PositionPage({
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead>确认日期</TableHead>
+                                    <TableHead>确认 / 到账日期</TableHead>
                                     <TableHead>交易类型</TableHead>
                                     <TableHead className="numeric-cell">份额</TableHead>
                                     <TableHead className="numeric-cell">单位净值</TableHead>
                                     <TableHead className="numeric-cell">手续费</TableHead>
-                                    <TableHead className="numeric-cell">实付 / 实收</TableHead>
+                                    <TableHead className="numeric-cell">实付 / 实收 / 转投</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
                                 {detail.trades.map((trade) => (
                                     <TableRow key={trade.id}>
                                         <TableCell>{formatDate(trade.date)}</TableCell>
-                                        <TableCell>
-                                            <span className={`trade-pill ${trade.type}`}>
-                                                {trade.type === 'buy' ? '申购' : '赎回'}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell className="numeric-cell">{formatQuantity(trade.shares)}</TableCell>
-                                        <TableCell className="numeric-cell">{unitPrice.format(trade.nav)}</TableCell>
-                                        <TableCell className="numeric-cell">{formatMoney(trade.fee)}</TableCell>
-                                        <TableCell className="numeric-cell strong-cell">
-                                            {formatMoney(trade.cashAmount)}
-                                        </TableCell>
+                                        <TradeRecordCells trade={trade} />
                                     </TableRow>
                                 ))}
                             </TableBody>

@@ -1,3 +1,5 @@
+import type { TradeType } from '@fundmanager/contracts'
+
 const currency = new Intl.NumberFormat('zh-CN', {
     style: 'currency',
     currency: 'CNY',
@@ -71,4 +73,15 @@ export function formatDate(value: string) {
 /** 优先显示基金目录名称，目录无匹配时显示交易录入名称。 */
 export function displayedFundName(fund: { fundName: string; displayFundName?: string }) {
     return fund.displayFundName ?? fund.fundName
+}
+
+/** 将交易类型转换为账本页面统一使用的中文标签。 */
+export function tradeTypeLabel(type: TradeType) {
+    const labels: Record<TradeType, string> = {
+        buy: '申购',
+        sell: '赎回',
+        cash_dividend: '现金分红',
+        dividend_reinvestment: '红利再投',
+    }
+    return labels[type]
 }

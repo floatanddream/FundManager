@@ -1,6 +1,16 @@
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { createTrade, getAssets, getPosition, getTrades } from '@/api/ledger'
-import type { CreateTradeRequest } from '@fundmanager/contracts'
+import {
+    cancelTradeOrder,
+    confirmTradeOrder,
+    createTrade,
+    createTradeOrder,
+    getAssets,
+    getPosition,
+    getTrades,
+    getTradeOrders,
+    settleTradeOrder,
+} from '@/api/ledger'
+import type { ConfirmTradeOrderRequest, CreateTradeOrderRequest, CreateTradeRequest } from '@fundmanager/contracts'
 import type { LedgerSession } from '@/stores/session'
 
 function assetsQuery({ id, token }: LedgerSession) {
@@ -19,12 +29,21 @@ function tradesQuery({ id, token }: LedgerSession) {
     })
 }
 
-/** 在进入账本页面前并行校验两项读取接口，任一失败都会清理此次会话缓存。 */
+function tradeOrdersQuery({ id, token }: LedgerSession) {
+    return queryOptions({
+        queryKey: ['ledger', id, 'trade-orders'],
+        queryFn: ({ signal }) => getTradeOrders(token, signal),
+        staleTime: Infinity,
+    })
+}
+
+/** 在进入账本页面前并行读取资产、交易和申请，任一失败都会清理此次会话缓存。 */
 export async function prepareLedger(session: LedgerSession, client: QueryClient) {
     try {
         await Promise.all([
             client.fetchQuery(assetsQuery(session)),
             client.fetchQuery(tradesQuery(session)),
+            client.fetchQuery(tradeOrdersQuery(session)),
         ])
     } catch (error) {
         client.removeQueries({ queryKey: ['ledger', session.id] })
@@ -37,6 +56,7 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
     const client = useQueryClient()
     const assets = useQuery(assetsQuery(session))
     const trades = useQuery(tradesQuery(session))
+    const tradeOrders = useQuery(tradeOrdersQuery(session))
     const position = useQuery({
         queryKey: ['ledger', session.id, 'position', fundCode],
         queryFn: ({ signal }) => getPosition(session.token, fundCode ?? '', signal),
@@ -55,5 +75,39 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
         onSuccess: refresh,
     })
 
-    return { assets, trades, position, refresh, tradeMutation }
+    const createTradeOrderMutation = useMutation({
+        mutationFn: ({ order, idempotencyKey }: { order: CreateTradeOrderRequest; idempotencyKey: string }) => (
+            createTradeOrder(session.token, order, idempotencyKey)
+        ),
+        onSuccess: refresh,
+    })
+    const confirmTradeOrderMutation = useMutation({
+        mutationFn: ({ id, confirmation }: { id: string; confirmation: ConfirmTradeOrderRequest }) => (
+            confirmTradeOrder(session.token, id, confirmation)
+        ),
+        onSuccess: refresh,
+    })
+    const cancelTradeOrderMutation = useMutation({
+        mutationFn: (id: string) => cancelTradeOrder(session.token, id),
+        onSuccess: refresh,
+    })
+    const settleTradeOrderMutation = useMutation({
+        mutationFn: (id: string) => settleTradeOrder(session.token, id),
+        onSuccess: refresh,
+    })
+
+    const orderActions = {
+        onCreateOrder: (order: CreateTradeOrderRequest, idempotencyKey: string) => (
+            createTradeOrderMutation.mutateAsync({ order, idempotencyKey })
+        ),
+        onConfirmOrder: (id: string, confirmation: ConfirmTradeOrderRequest) => (
+            confirmTradeOrderMutation.mutateAsync({ id, confirmation })
+        ),
+        onCancelOrder: (id: string) => cancelTradeOrderMutation.mutateAsync(id),
+        onSettleOrder: (id: string) => settleTradeOrderMutation.mutateAsync(id),
+        orderSubmitting: createTradeOrderMutation.isPending || confirmTradeOrderMutation.isPending
+            || cancelTradeOrderMutation.isPending || settleTradeOrderMutation.isPending,
+    }
+
+    return { assets, trades, tradeOrders, position, refresh, tradeMutation, orderActions }
 }

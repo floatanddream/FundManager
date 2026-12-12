@@ -504,6 +504,12 @@
     color: #15926d;
 }
 
+.trade-type-icon.cash_dividend,
+.trade-type-icon.dividend_reinvestment {
+    background: color-mix(in oklch, #438be8 10%, var(--card));
+    color: #438be8;
+}
+
 .recent-name {
     min-width: 0;
     flex: 1;
@@ -554,6 +560,8 @@
 
 .trade-segment {
     display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
     width: fit-content;
     gap: 5px;
     padding: 4px;
@@ -674,6 +682,12 @@
 .trade-pill.sell {
     background: color-mix(in oklch, #15926d 10%, var(--card));
     color: #158360;
+}
+
+.trade-pill.cash_dividend,
+.trade-pill.dividend_reinvestment {
+    background: color-mix(in oklch, #438be8 10%, var(--card));
+    color: #438be8;
 }
 
 .date-cell {
