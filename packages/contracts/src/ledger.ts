@@ -89,6 +89,12 @@ export interface TradeVersionRequest {
 export type EditTradeRequest = TradeVersionRequest & Partial<CreateTradeRequest>
 
 export interface PositionResponse {
+    unitCost: number | null;    //每份剩余成本，清仓为空(必填)
+
+    dailyProfit: number | null;    //最近确认净值日收益，缺少净值时为空(必填)
+
+    profitDate: string | null;    //最近确认净值日期，无确认净值时为空(必填)
+
     availableShares: number;    //扣除待确认赎回后的可用份额(必填)
 
     fundCode: string;    //基金代码(必填)
@@ -115,6 +121,12 @@ export interface PositionResponse {
 }
 
 export interface AssetSummaryResponse {
+    dailyProfit: number | null;    //同日已更新持仓的收益合计，暂无数据时为空(必填)
+
+    profitDate: string | null;    //持仓中最新的确认净值日期，暂无数据时为空(必填)
+
+    updatedCount: number;    //参与当日汇总的持仓数量(必填)
+
     positions: PositionResponse[];    //当前仍持有的基金(必填)
 
     totalValue: number;    //持仓总市值(必填)
@@ -132,6 +144,50 @@ export interface PositionDetailResponse {
     trades: TradeListItem[];    //当前账本的该基金交易记录(必填)
 
     intradayEstimate: PositionIntradayEstimate | null;    //今日最新预估，缺少预估或已有确认净值时为 null(必填)
+}
+
+export interface ProfitHistoryQuery {
+    startDate?: string;    //首个展示日期，含当天(非必填)
+
+    endDate?: string;    //最后展示日期，含当天(非必填)
+}
+
+export interface ProfitHistoryResponse {
+    status: 'ready' | 'pending';    //历史净值完整或待补齐(必填)
+
+    rows: ProfitHistoryRow[];    //按确认净值日升序排列(必填)
+}
+
+export interface ProfitHistoryRow {
+    date: string;    //确认净值日(必填)
+
+    nav: number;    //确认单位净值(必填)
+
+    shares: number;    //日末持有份额(必填)
+
+    cost: number;    //剩余持仓成本(必填)
+
+    unitCost: number | null;    //每份持仓成本，清仓为空(必填)
+
+    value: number;    //日末市值(必填)
+
+    holdingProfit: number;    //持有盈亏(必填)
+
+    realizedProfit: number;    //累计已实现盈亏(必填)
+
+    totalProfit: number;    //累计盈亏(必填)
+
+    dailyProfit: number | null;    //相邻净值日累计盈亏差额，净值缺失时为空(必填)
+
+    buyAmount: number;    //期间申购实付(必填)
+
+    sellAmount: number;    //期间赎回实收(必填)
+
+    cashDividend: number;    //期间现金分红到账金额(必填)
+
+    reinvestmentAmount: number;    //期间红利再投金额(必填)
+
+    tradeIds: string[];    //自上一净值日后计入的有效交易编号(必填)
 }
 
 export interface PositionIntradayEstimate {

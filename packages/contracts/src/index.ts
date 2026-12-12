@@ -12,6 +12,9 @@ export type {
     PositionDetailResponse,
     PositionIntradayEstimate,
     PositionResponse,
+    ProfitHistoryQuery,
+    ProfitHistoryResponse,
+    ProfitHistoryRow,
     TradeListItem,
     TradeResponse,
     TradeType

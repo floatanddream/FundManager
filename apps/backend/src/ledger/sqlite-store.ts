@@ -115,6 +115,12 @@ const orderQuery = `
  * @returns 账本存储接口
  */
 export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
+    const saveNav = database.prepare(`
+        INSERT INTO fund_navs (fund_code, nav_date, unit_nav)
+        VALUES (?, ?, ?)
+        ON CONFLICT (fund_code, nav_date) DO UPDATE SET unit_nav = excluded.unit_nav
+        WHERE fund_navs.unit_nav <> excluded.unit_nav
+    `)
     return {
         listTrades(userId) {
             return readTrades(database, userId, undefined, true)
@@ -163,13 +169,22 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
         },
 
         saveConfirmedNav(fundCode, quote) {
-            const result = database.prepare(`
-                INSERT INTO fund_navs (fund_code, nav_date, unit_nav)
-                VALUES (?, ?, ?)
-                ON CONFLICT (fund_code, nav_date) DO UPDATE SET unit_nav = excluded.unit_nav
-                WHERE fund_navs.unit_nav <> excluded.unit_nav
-            `).run(fundCode, quote.navDate, quote.nav)
+            const result = saveNav.run(fundCode, quote.navDate, quote.nav)
             return Number(result.changes) > 0
+        },
+
+        getNavHistory(fundCode, startDate, limit = -1) {
+            const rows = database.prepare(`
+                SELECT nav_date, unit_nav AS nav FROM fund_navs
+                WHERE fund_code = ? AND nav_date >= ? ORDER BY nav_date DESC LIMIT ?
+            `).all(fundCode, startDate, limit) as QuoteRow[]
+            return rows.reverse().map((row) => ({ nav: row.nav, navDate: row.nav_date, source: 'confirmed' }))
+        },
+
+        saveNavHistory(fundCode, quotes) {
+            inTransaction(database, () => {
+                for (const quote of quotes) saveNav.run(fundCode, quote.navDate, quote.nav)
+            })
         },
 
         saveIntradayEstimate(estimate) {

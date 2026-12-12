@@ -68,6 +68,12 @@ export interface LedgerStore {
     /** 保存同一净值日期的最新确认值，返回本次是否写入。 */
     saveConfirmedNav(fundCode: string, quote: Quote): boolean
 
+    /** 按日期升序读取确认净值，传入数量时只取最近几条。 */
+    getNavHistory(fundCode: string, startDate: string, limit?: number): Quote[]
+
+    /** 在同一事务中补齐或修正一只基金的历史净值。 */
+    saveNavHistory(fundCode: string, quotes: Quote[]): void
+
     /** 同一估算时间重复采集时保留该时点的最新数据。 */
     saveIntradayEstimate(estimate: IntradayEstimate): void
 

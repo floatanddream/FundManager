@@ -1,11 +1,15 @@
 import type { AssetSummaryResponse, PositionDetailResponse, PositionResponse, ReconciliationRow } from '@fundmanager/contracts'
+import type { ProfitHistoryQuery, ProfitHistoryResponse } from '@fundmanager/contracts'
+import { historyTarget, isHistoryTradingDay } from '../funds/nav-history.js'
+import { calculateProfitHistory, calculateUnitCost } from '../ledger/profit-history.js'
+import type { LedgerStore } from '../ledger/store.js'
 import { success, failure, responseSchema } from '../response.js'
 import { tradeResponseSchema } from '../ledger/trade-validation.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { getBeijingDate } from '../funds/trading-calendar.js'
 import { calculateIntradayValuation, calculatePosition, calculatePositions } from '../ledger/calculations.js'
 import { authenticateLedger, ledgerNotConfigured, toTradeResponse, withDisplayFundName } from '../ledger/http.js'
-import type { Position } from '../ledger/types.js'
+import type { Position, Trade } from '../ledger/types.js'
 
 interface FundParams {
     fundCode: string;    //基金代码(必填)
@@ -26,6 +30,14 @@ const assets: FastifyPluginAsync = async (fastify) => {
         }
     }
     fastify.get<{ Params: FundParams }>('/api/assets/:fundCode', options, getFundPosition)
+    const date = { type: 'string', format: 'date' }
+    fastify.get<{ Params: FundParams; Querystring: ProfitHistoryQuery }>('/api/assets/:fundCode/history', {
+        preHandler: authenticateLedger,
+        schema: {
+            ...options.schema,
+            querystring: { type: 'object', properties: { startDate: date, endDate: date } }
+        }
+    }, getProfitHistory)
     fastify.get<{ Params: FundParams }>('/api/assets/:fundCode/reconciliation', {
         preHandler: authenticateLedger,
         schema: {
@@ -42,6 +54,35 @@ const assets: FastifyPluginAsync = async (fastify) => {
             }
         }
     }, getReconciliation)
+}
+
+/**
+ * 按确认净值日还原单只基金的持仓、盈亏和关联交易。
+ *
+ * @param request 账本身份、基金代码和可选起止日期，含首尾
+ * @param reply 日期倒置或没有有效交易时设置错误状态
+ * @returns 日期升序的收益明细及历史净值是否待补齐
+ * @remarks 只读取当前账本的有效交易，先还原历史再截取区间，保留区间前的成本和收益基准。
+ */
+async function getProfitHistory(
+    request: FastifyRequest<{ Params: FundParams; Querystring: ProfitHistoryQuery }>, reply: FastifyReply
+) {
+    const store = request.server.ledgerStore
+    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    const { startDate, endDate } = request.query
+    if (startDate && endDate && startDate > endDate) {
+        return reply.code(400).send(failure('INVALID_REQUEST', '收益查询开始日期不能晚于结束日期'))
+    }
+    const { fundCode } = request.params
+    const active = store.getFundData(request.ledgerUserId, fundCode).trades.filter((trade) => !trade.voided)
+    if (!active.length) return reply.code(404).send(failure('FUND_NOT_FOUND', `账本中没有基金 ${fundCode} 的有效交易`))
+    const history = calculateProfitHistory(active, store.getNavHistory(fundCode, active[0].date), isHistoryTradingDay)
+    const last = history.at(-1)
+    const pending = !last || last.date < active[active.length - 1].date
+        || (last.shares > 0 && last.date < historyTarget(store)) || history.some((row) => row.dailyProfit === null)
+    const rows = history.filter(({ date }) => (!startDate || date >= startDate) && (!endDate || date <= endDate))
+    return success<ProfitHistoryResponse>({ status: pending ? 'pending' : 'ready', rows },
+        `已查询基金 ${fundCode} 的收益明细，共 ${rows.length} 个净值日`)
 }
 
 /**
@@ -93,7 +134,7 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     }
 
     const quote = quotes.get(fundCode)
-    const position = withAvailableShares(calculatePosition(active, quote ?? null), store.getFrozenShares(userId))
+    const position = describePosition(calculatePosition(active, quote ?? null), store.getFrozenShares(userId), active, store)
     const today = getBeijingDate()
     const estimate = position.shares > 0 && (!quote || quote.navDate < today) ? store.getLatestIntradayEstimate(fundCode, today) : null
     const responseTrades = [...trades]
@@ -134,7 +175,9 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
     const { trades, quotes } = store.getLedgerData(userId)
     const allPositions = calculatePositions(trades, quotes)
     const frozen = store.getFrozenShares(userId)
-    const positions = allPositions.filter((position) => position.shares > 0).map((position) => withAvailableShares(position, frozen))
+    const byFund = Map.groupBy(trades, (trade) => trade.fundCode)
+    const positions = allPositions.filter((position) => position.shares > 0).map((position) =>
+        describePosition(position, frozen, byFund.get(position.fundCode)!, store))
 
     const summary = summarizeAssets(positions, allPositions)
     if (!positions.length) {
@@ -145,20 +188,34 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
     return success(data, `已查询账本资产汇总，共 ${positions.length} 只持有基金`)
 }
 
-// 待确认赎回只影响可用份额，持有份额和市值仍按已确认交易计算。
-function withAvailableShares(position: Position, frozen: Map<string, number>): PositionResponse {
+// 最近两次确认净值足以计算日收益，持仓成本仍从全部有效流水还原。
+function describePosition(position: Position, frozen: Map<string, number>, trades: Trade[], store: LedgerStore): PositionResponse {
     const reserved = frozen.get(position.fundCode) ?? 0
     const availableShares = (Math.round(position.shares * 1e6) - Math.round(reserved * 1e6)) / 1e6
-    return { ...position, availableShares }
+    const quotes = store.getNavHistory(position.fundCode, trades[0].date, 2)
+    const latest = calculateProfitHistory(trades, quotes, isHistoryTradingDay).at(-1)
+    return {
+        ...position,
+        availableShares,
+        unitCost: calculateUnitCost(position.shares, position.cost),
+        profitDate: latest?.date ?? null,
+        dailyProfit: latest?.dailyProfit ?? null
+    }
 }
 
 // 汇总持仓市值、成本和已实现盈亏。
 function summarizeAssets(positions: PositionResponse[], allPositions: Position[]): AssetSummaryResponse {
     const totalValue = sumMoney(positions.map((position) => position.value))
     const totalCost = sumMoney(positions.map((position) => position.cost))
+    const profitDate = positions.map((position) => position.profitDate ?? '').sort().at(-1) || null
+    const profits = positions.flatMap((position) =>
+        position.profitDate === profitDate && position.dailyProfit !== null ? [position.dailyProfit] : [])
 
     return {
         positions,
+        profitDate,
+        updatedCount: profits.length,
+        dailyProfit: profits.length ? sumMoney(profits) : null,
         totalValue,
         totalCost,
         holdingProfit: roundMoney(totalValue - totalCost),

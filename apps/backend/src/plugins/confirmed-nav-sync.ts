@@ -1,4 +1,5 @@
 import fp from 'fastify-plugin'
+import { backfillNavHistory } from '../funds/nav-history.js'
 import { getHeldFundCodes, syncConfirmedNavs } from '../funds/confirmed-nav-sync.js'
 import { syncIntradayEstimates } from '../funds/intraday-estimates.js'
 import { fetchTradingDays, getBeijingDateTime, isTradingDay } from '../funds/trading-calendar.js'
@@ -15,6 +16,17 @@ export default fp(async (fastify) => {
     let closed = false
     let lastConfirmedSlot = ''
     let lastIntradaySlot = ''
+    let historyDue = true
+    let historyRetries = 0
+    let retryAfter = 0
+
+    fastify.addHook('onResponse', async (request, reply) => {
+        if (reply.statusCode >= 300 || request.method === 'GET') return
+        const route = request.routeOptions.url ?? ''
+        if (route === '/api/trades' || route === '/api/trades/:id' || route.endsWith('/confirm')) {
+            historyDue = true
+        }
+    })
 
     const stop = () => {
         closed = true
@@ -74,6 +86,7 @@ export default fp(async (fastify) => {
             if (targetDate && !controller.signal.aborted) {
                 await syncConfirmedNavs({ store, userId, collectorUrl, targetDate, signal: controller.signal, log: fastify.log })
             }
+            await runHistory(collectorUrl, userId, store, controller.signal)
         } catch (error) {
             if (!controller.signal.aborted) {
                 fastify.log.warn({ err: error }, '启动时补查最近确认净值失败')
@@ -105,12 +118,16 @@ export default fp(async (fastify) => {
         try {
             if (isConfirmedNavSyncTime(beijing.hour, beijing.minute) && slot !== lastConfirmedSlot) {
                 lastConfirmedSlot = slot
+                historyDue = true
                 await runConfirmedSlot(collectorUrl, userId, store, beijing.date, beijing.hour, controller.signal)
             }
 
             if (!controller.signal.aborted && isIntradaySyncTime(beijing.hour, beijing.minute) && slot !== lastIntradaySlot) {
                 lastIntradaySlot = slot
                 await runIntradaySlot(collectorUrl, userId, store, beijing.date, controller.signal)
+            }
+            if (historyDue || (retryAfter && Date.now() >= retryAfter)) {
+                await runHistory(collectorUrl, userId, store, controller.signal)
             }
         } catch (error) {
             if (!controller.signal.aborted) {
@@ -121,6 +138,23 @@ export default fp(async (fastify) => {
                 currentTask = undefined
             }
             running = false
+        }
+    }
+
+    // 合并本分钟内的交易变更，采集期间的新变更留给下一轮。
+    async function runHistory(
+        url: string, userId: string, store: NonNullable<typeof fastify.ledgerStore>, signal: AbortSignal
+    ): Promise<void> {
+        if (signal.aborted) return
+        if (historyDue) historyRetries = 0
+        historyDue = false
+        retryAfter = 0
+        const { date, hour, minute } = getBeijingDateTime()
+        const end = hour * 60 + minute >= 20 * 60 + 30 ? date : addDays(date, -1)
+        const failed = await backfillNavHistory(store, userId, url, end, signal, fastify.log)
+        if (failed && historyRetries < 2) {
+            retryAfter = Date.now() + (historyRetries === 0 ? 60_000 : 180_000)
+            historyRetries++
         }
     }
 

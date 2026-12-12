@@ -14,8 +14,14 @@ function roundedRatio(numerator: bigint, denominator: bigint): bigint {
     return (2n * numerator + denominator) / (2n * denominator)
 }
 
-// 计算份额乘以净值后的分金额。
-function marketValueInCents(units: bigint, nav: number): bigint {
+/**
+ * 对持仓市值统一执行半分向上取整。
+ *
+ * @param units 放大一百万倍后的份额
+ * @param nav 单位净值，最多八位小数
+ * @returns 以分为单位的市值
+ */
+export function marketValueInCents(units: bigint, nav: number): bigint {
     return roundedRatio(units * scaledInteger(nav, 8), amountDivisor)
 }
 
@@ -52,6 +58,49 @@ export function cashAmountInCents(trade: CreateTradeRequest): bigint {
     return trade.type === 'buy' ? amount + fee : amount - fee
 }
 
+export interface PositionBalance {
+    units: bigint;    //放大一百万倍的持有份额(必填)
+
+    costCents: bigint;    //剩余成本，单位分(必填)
+
+    realizedCents: bigint;    //累计已实现盈亏，单位分(必填)
+}
+
+/**
+ * 将一笔已确认交易计入持仓余额。
+ *
+ * @param balance 交易前的持有份额、成本和已实现盈亏
+ * @param trade 需要计入的有效交易
+ * @returns 更新后的余额
+ */
+export function applyTradeToPositionBalance(balance: PositionBalance, trade: Trade): PositionBalance {
+    let { units, costCents, realizedCents } = balance
+    if (trade.type === 'cash_dividend') {
+        realizedCents += scaledInteger(trade.dividendAmount, 2)
+    } else if (trade.type === 'dividend_reinvestment') {
+        units += scaledInteger(trade.shares, 6)
+        const amount = scaledInteger(trade.dividendAmount, 2)
+        costCents += amount
+        realizedCents += amount
+    } else {
+        const tradeUnits = scaledInteger(trade.shares, 6)
+        const cashCents = cashAmountInCents(trade)
+        if (trade.type === 'buy') {
+            units += tradeUnits
+            costCents += cashCents
+        } else {
+            if (tradeUnits > units) {
+                throw new Error(`卖出份额超过可用份额，基金代码 ${trade.fundCode}`)
+            }
+            const soldCostCents = roundedRatio(costCents * tradeUnits, units)
+            units -= tradeUnits
+            costCents -= soldCostCents
+            realizedCents += cashCents - soldCostCents
+        }
+    }
+    return { units, costCents, realizedCents }
+}
+
 /**
  * 根据交易和最近净值计算基金持仓。
  *
@@ -76,41 +125,19 @@ export function calculatePosition(
     })
 
     const firstTrade = orderedTrades[0]
-    let units = 0n
-    let costCents = 0n
-    let realizedCents = 0n
+    let balance: PositionBalance = { units: 0n, costCents: 0n, realizedCents: 0n }
     let nav = quote?.nav
     let navDate = quote?.navDate
 
     for (const trade of orderedTrades) {
-        if (trade.type === 'cash_dividend') {
-            realizedCents += scaledInteger(trade.dividendAmount, 2)
-        } else if (trade.type === 'dividend_reinvestment') {
-            units += scaledInteger(trade.shares, 6)
-            const amount = scaledInteger(trade.dividendAmount, 2)
-            costCents += amount
-            realizedCents += amount
-        } else {
+        if (trade.type !== 'cash_dividend' && trade.type !== 'dividend_reinvestment') {
             if (!quote) {
                 nav = trade.nav
                 navDate = trade.date
             }
-            const tradeUnits = scaledInteger(trade.shares, 6)
-            const cashCents = cashAmountInCents(trade)
-            if (trade.type === 'buy') {
-                units += tradeUnits
-                costCents += cashCents
-            } else {
-                if (tradeUnits > units) {
-                    throw new Error(`卖出份额超过可用份额，基金代码 ${trade.fundCode}`)
-                }
-                const soldCostCents = roundedRatio(costCents * tradeUnits, units)
-                units -= tradeUnits
-                costCents -= soldCostCents
-                realizedCents += cashCents - soldCostCents
-            }
         }
-        onBalance?.(trade, Number(units) / 1_000_000, Number(costCents) / 100)
+        balance = applyTradeToPositionBalance(balance, trade)
+        onBalance?.(trade, Number(balance.units) / 1_000_000, Number(balance.costCents) / 100)
     }
 
     const latestTrade = orderedTrades[orderedTrades.length - 1]
@@ -118,18 +145,18 @@ export function calculatePosition(
         throw new Error('当前基金账本缺少可用于估值的净值或净值日期')
     }
     const navSource = quote ? 'confirmed' : 'trade'
-    const valueCents = marketValueInCents(units, nav)
+    const valueCents = marketValueInCents(balance.units, nav)
 
     return {
         fundCode: firstTrade.fundCode,
         fundName: latestTrade.fundName,
-        shares: Number(units) / 1_000_000,
-        cost: Number(costCents) / 100,
+        shares: Number(balance.units) / 1_000_000,
+        cost: Number(balance.costCents) / 100,
         nav,
         navDate,
         value: Number(valueCents) / 100,
-        holdingProfit: Number(valueCents - costCents) / 100,
-        realizedProfit: Number(realizedCents) / 100,
+        holdingProfit: Number(valueCents - balance.costCents) / 100,
+        realizedProfit: Number(balance.realizedCents) / 100,
         navSource
     }
 }
