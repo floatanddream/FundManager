@@ -9,7 +9,8 @@ const migrationNames = [
     '001_initial.sql',
     '002_intraday_estimates.sql',
     '003_trade_dividends.sql',
-    '004_trade_orders.sql'
+    '004_trade_orders.sql',
+    '005_trade_revisions.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -29,10 +30,12 @@ export default fp(async (fastify) => {
     database.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
     try {
         for (const name of migrationNames) {
-            if (name === '003_trade_dividends.sql') {
+            const column = name === '003_trade_dividends.sql' ? 'dividend_amount'
+                : name === '005_trade_revisions.sql' ? 'version' : null
+            if (column) {
                 database.exec('BEGIN IMMEDIATE')
                 try {
-                    if (!hasDividendColumns(database)) {
+                    if (!hasTradeColumn(database, column)) {
                         database.exec(readFileSync(findMigrationFile(name), 'utf8'))
                     }
                     database.exec('COMMIT')
@@ -68,10 +71,10 @@ function findMigrationFile(name: string): string {
     return migrationFile
 }
 
-// 新增分红字段后跳过迁移，避免重复改写旧交易表。
-function hasDividendColumns(database: DatabaseSync): boolean {
+// 持有写锁后再检查，避免并发启动时重复执行交易表迁移。
+function hasTradeColumn(database: DatabaseSync, name: string): boolean {
     const columns = database.prepare('PRAGMA table_info(trades)').all() as Array<{ name: string }>
-    return columns.some((column) => column.name === 'dividend_amount')
+    return columns.some((column) => column.name === name)
 }
 
 declare module 'fastify' {

@@ -29,6 +29,8 @@ export interface ConfirmTradeOrderRequest {
 }
 
 export type TradeOrderResponse = CreateTradeOrderRequest & {
+    tradeVoided?: boolean;    //关联的已确认交易已作废(非必填)
+
     id: string;    //申请编号(必填)
 
     status: 'pending' | 'confirmed' | 'awaiting_settlement' | 'settled' | 'cancelled';    //申请状态(必填)

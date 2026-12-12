@@ -4,6 +4,7 @@ import type {
     CreateTradeOrderRequest,
     TradeOrderResponse
 } from '@fundmanager/contracts'
+import type { TradeRevision } from '@fundmanager/contracts'
 import type { IntradayEstimate, Quote, Trade } from './types.js'
 
 /** 交易创建结果。 */
@@ -24,6 +25,15 @@ export interface LedgerData {
 export interface LedgerStore {
     /** 查询用户全部交易。 */
     listTrades(userId: string): Trade[]
+
+    /** 按当前账本和交易编号读取修正前的记录。 */
+    getTrade(userId: string, id: string): Trade | undefined
+
+    /** 按版本修正或作废交易，并检查账本中的后续交易。 */
+    reviseTrade(userId: string, id: string, version: number, input: CreateTradeRequest | null): Trade
+
+    /** 查询指定交易的修正历史。 */
+    listTradeRevisions(userId: string, id: string): TradeRevision[]
 
     /** 在事务中创建交易并校验可用份额。 */
     createTrade(userId: string, input: CreateTradeRequest, idempotencyKey?: string): TradeCreationResult
@@ -63,6 +73,24 @@ export interface LedgerStore {
 
     /** 只读取指定交易日内时间最新的估算，为无数据时返回 null。 */
     getLatestIntradayEstimate(fundCode: string, tradeDate: string): IntradayEstimate | null
+}
+
+/** 表示用户账本中没有指定交易。 */
+export class TradeNotFoundError extends Error {
+    /** 创建交易不存在错误。 */
+    constructor() {
+        super('交易记录不存在')
+        this.name = 'TradeNotFoundError'
+    }
+}
+
+/** 表示交易版本冲突或修正违反账本限制。 */
+export class TradeConflictError extends Error {
+    /** 创建交易修正冲突错误。 */
+    constructor(message = '交易记录已发生变化，请刷新后重试') {
+        super(message)
+        this.name = 'TradeConflictError'
+    }
 }
 
 /** 表示卖出份额超过交易日期可用份额。 */

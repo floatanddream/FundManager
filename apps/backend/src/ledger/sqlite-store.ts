@@ -2,11 +2,14 @@ import type {
     ConfirmTradeOrderRequest,
     CreateTradeOrderRequest,
     CreateTradeRequest,
-    TradeOrderResponse
+    TradeOrderResponse,
+    TradeResponse,
+    TradeRevision
 } from '@fundmanager/contracts'
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { calculatePosition, cashAmountInCents } from './calculations.js'
+import { toTradeResponse } from './http.js'
 import type { IntradayEstimate, Quote, Trade } from './types.js'
 import {
     IdempotencyConflictError,
@@ -14,6 +17,8 @@ import {
     InsufficientSharesError,
     TradeOrderConflictError,
     TradeOrderNotFoundError,
+    TradeConflictError,
+    TradeNotFoundError,
     type LedgerStore,
     type TradeCreationResult
 } from './store.js'
@@ -40,6 +45,20 @@ type TradeRow = {
     dividend_amount: number | null;    //分红金额，申赎为空(可为空)
 
     created_at: string;    //记录创建时间(必填)
+
+    voided: number;    //是否已作废(必填)
+
+    version: number;    //交易修订版本(必填)
+}
+
+type TradeRevisionRow = {
+    before_json: string;    //修正前交易快照(必填)
+
+    after_json: string;    //修正后交易快照(必填)
+
+    action: TradeRevision['action'];    //修正操作(必填)
+
+    created_at: string;    //修正时间(必填)
 }
 
 type QuoteRow = {
@@ -78,10 +97,12 @@ type TradeOrderRow = {
     nav: number | null;    //成交净值(未确认时为空)
 
     fee: number | null;    //实际手续费(未确认时为空)
+
+    trade_voided: number | null;    //关联交易是否作废(非必填)
 }
 
 const orderQuery = `
-    SELECT o.*, t.trade_date, t.shares AS trade_shares, t.nav, t.fee
+    SELECT o.*, t.trade_date, t.shares AS trade_shares, t.nav, t.fee, t.voided AS trade_voided
     FROM trade_orders o LEFT JOIN trades t ON t.id = o.trade_id AND t.user_id = o.user_id
     WHERE o.user_id = ?
 `
@@ -96,7 +117,19 @@ const orderQuery = `
 export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
     return {
         listTrades(userId) {
-            return readTrades(database, userId)
+            return readTrades(database, userId, undefined, true)
+        },
+
+        getTrade(userId, id) {
+            return readTrade(database, userId, id)
+        },
+
+        reviseTrade(userId, id, version, input) {
+            return inTransaction(database, () => reviseTrade(database, userId, id, version, input))
+        },
+
+        listTradeRevisions(userId, id) {
+            return listTradeRevisions(database, userId, id)
         },
 
         createTrade(userId, input, idempotencyKey) {
@@ -125,7 +158,7 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
         },
 
         getFundData(userId, fundCode) {
-            const trades = readTrades(database, userId, fundCode)
+            const trades = readTrades(database, userId, fundCode, true)
             return { trades, quotes: readQuotes(database, [fundCode]) }
         },
 
@@ -195,7 +228,7 @@ function insertTrade(
         if (existing) {
             const trade = toTrade(existing)
 
-            if (!sameTradeInput(trade, input)) {
+            if (!sameTradeInput(originalTrade(database, userId, trade.id) ?? trade, input)) {
                 throw new IdempotencyConflictError()
             }
 
@@ -267,16 +300,22 @@ function insertTrade(
 }
 
 // 按账本和基金范围读取交易，并按交易日期和插入顺序排序。
-function readTrades(database: DatabaseSync, userId: string, fundCode?: string): Trade[] {
+function readTrades(
+    database: DatabaseSync,
+    userId: string,
+    fundCode?: string,
+    includeVoided = false
+): Trade[] {
+    const activeOnly = includeVoided ? '' : ' AND voided = 0'
     const rows = fundCode
         ? database.prepare(`
             SELECT * FROM trades
-            WHERE user_id = ? AND fund_code = ?
+            WHERE user_id = ? AND fund_code = ?${activeOnly}
             ORDER BY trade_date ASC, rowid ASC
         `).all(userId, fundCode) as TradeRow[]
         : database.prepare(`
             SELECT * FROM trades
-            WHERE user_id = ?
+            WHERE user_id = ?${activeOnly}
             ORDER BY trade_date DESC, rowid DESC
         `).all(userId) as TradeRow[]
 
@@ -323,7 +362,9 @@ function toTrade(row: TradeRow): Trade {
         fundCode: row.fund_code,
         fundName: row.fund_name,
         date: row.trade_date,
-        createdAt: row.created_at
+        createdAt: row.created_at,
+        voided: Boolean(row.voided),
+        version: row.version
     }
 
     switch (row.trade_type) {
@@ -352,8 +393,16 @@ function toTrade(row: TradeRow): Trade {
     }
 }
 
+// 初次提交后即使发生修正，幂等重试仍以原始请求为准。
+function originalTrade(database: DatabaseSync, userId: string, id: string): TradeResponse | undefined {
+    const row = database.prepare(`
+        SELECT before_json FROM trade_revisions WHERE user_id = ? AND trade_id = ? ORDER BY rowid LIMIT 1
+    `).get(userId, id) as { before_json: string } | undefined
+    return row ? JSON.parse(row.before_json) as TradeResponse : undefined
+}
+
 // 比较幂等重放的交易字段是否一致。
-function sameTradeInput(trade: Trade, input: CreateTradeRequest): boolean {
+function sameTradeInput(trade: CreateTradeRequest, input: CreateTradeRequest): boolean {
     return trade.fundCode === input.fundCode
         && trade.fundName === input.fundName
         && trade.type === input.type
@@ -362,6 +411,138 @@ function sameTradeInput(trade: Trade, input: CreateTradeRequest): boolean {
         && trade.nav === input.nav
         && trade.fee === input.fee
         && trade.dividendAmount === input.dividendAmount
+}
+
+// 仅在当前账本中按编号查找交易，已作废的记录仍可追溯。
+function readTrade(database: DatabaseSync, userId: string, id: string): Trade | undefined {
+    const row = database.prepare('SELECT * FROM trades WHERE id = ? AND user_id = ?')
+        .get(id, userId) as TradeRow | undefined
+    return row ? toTrade(row) : undefined
+}
+
+// 在写事务内再次核对版本，防止并发编辑覆盖已保存的修正。
+function reviseTrade(
+    database: DatabaseSync,
+    userId: string,
+    id: string,
+    expectedVersion: number,
+    input: CreateTradeRequest | null
+): Trade {
+    const current = readTrade(database, userId, id)
+    if (!current) throw new TradeNotFoundError()
+    if (current.version !== expectedVersion) throw new TradeConflictError()
+    if (current.voided) throw new TradeConflictError('交易已作废')
+
+    let after: Trade
+    if (input === null) {
+        after = { ...current, voided: true, version: expectedVersion + 1 }
+    } else {
+        if (input.fundCode !== current.fundCode || input.type !== current.type) {
+            throw new TradeConflictError('修正不能更改基金或交易类型')
+        }
+        const order = database.prepare(
+            'SELECT order_date FROM trade_orders WHERE trade_id = ? AND user_id = ?'
+        ).get(id, userId) as { order_date: string } | undefined
+        if (order && input.date < order.order_date) {
+            throw new TradeConflictError('确认日期不能早于交易申请日期')
+        }
+        if (sameTradeInput(current, input)) return current
+        after = { ...current, ...input, voided: false, version: expectedVersion + 1 } as Trade
+    }
+
+    const currentTrades = readTrades(database, userId, current.fundCode)
+    const revisedTrades = currentTrades.flatMap((trade) => {
+        if (trade.id !== id) return [trade]
+        return after.voided ? [] : [after]
+    })
+    validateRevisedTrades(database, userId, revisedTrades, current.fundCode)
+
+    const createdAt = new Date().toISOString()
+    const action: TradeRevision['action'] = after.voided ? 'void' : 'edit'
+    database.prepare(`
+        INSERT INTO trade_revisions (id, user_id, trade_id, action, before_json, after_json, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(
+        randomUUID(),
+        userId,
+        id,
+        action,
+        JSON.stringify(toTradeResponse(current)),
+        JSON.stringify(toTradeResponse(after)),
+        createdAt
+    )
+
+    database.prepare(
+        'UPDATE trades SET fund_name = $fundName, trade_date = $date, shares = $shares, nav = $nav, ' +
+        'fee = $fee, dividend_amount = $dividendAmount, voided = $voided, version = $version ' +
+        'WHERE id = $id AND user_id = $userId'
+    ).run({
+        $fundName: after.fundName,
+        $date: after.date,
+        $shares: after.shares ?? null,
+        $nav: after.nav ?? null,
+        $fee: after.fee ?? null,
+        $dividendAmount: after.dividendAmount ?? null,
+        $voided: after.voided ? 1 : 0,
+        $version: after.version!,
+        $id: id,
+        $userId: userId
+    })
+
+    return after
+}
+
+// 校验修订后的交易序列、分红依据和赎回冻结份额。
+function validateRevisedTrades(
+    database: DatabaseSync,
+    userId: string,
+    trades: Trade[],
+    fundCode: string
+): void {
+    const chronological = [...trades].sort((left, right) => left.date.localeCompare(right.date)
+        || left.createdAt.localeCompare(right.createdAt))
+    let hasPurchase = false
+    for (const trade of chronological) {
+        if (trade.type === 'buy') hasPurchase = true
+        if ((trade.type === 'cash_dividend' || trade.type === 'dividend_reinvestment') && !hasPurchase) {
+            throw new TradeConflictError('修正后分红日期前没有已记录的申购交易')
+        }
+    }
+    if (!chronological.length) {
+        if ((readFrozenShares(database, userId).get(fundCode) ?? 0) > 0) {
+            throw new TradeConflictError('修正后持仓不足以覆盖待确认赎回份额')
+        }
+        return
+    }
+    let position
+    try {
+        position = calculatePosition(chronological, null)
+    } catch {
+        throw new TradeConflictError('修正会导致后续赎回份额超过可用份额')
+    }
+    const frozen = readFrozenShares(database, userId).get(fundCode) ?? 0
+    if (position.shares < frozen) throw new TradeConflictError('修正后持仓不足以覆盖待确认赎回份额')
+}
+
+// 查询当前账本中指定交易的修订快照。
+function listTradeRevisions(
+    database: DatabaseSync,
+    userId: string,
+    id: string
+): TradeRevision[] {
+    const exists = database.prepare('SELECT 1 FROM trades WHERE id = ? AND user_id = ?').get(id, userId)
+    if (!exists) throw new TradeNotFoundError()
+    const rows = database.prepare(`
+        SELECT before_json, after_json, action, created_at
+        FROM trade_revisions WHERE trade_id = ? AND user_id = ?
+        ORDER BY created_at ASC, rowid ASC
+    `).all(id, userId) as TradeRevisionRow[]
+    return rows.map((row) => ({
+        before: JSON.parse(row.before_json) as TradeResponse,
+        after: JSON.parse(row.after_json) as TradeResponse,
+        action: row.action,
+        createdAt: row.created_at
+    }))
 }
 
 // 在事务中创建申请，并校验待确认赎回的可用份额。
@@ -418,6 +599,7 @@ function changeTradeOrder(
     const row = database.prepare(orderQuery + ' AND o.id = ?').get(userId, id) as TradeOrderRow | undefined
     if (!row) throw new TradeOrderNotFoundError()
     const current = toTradeOrder(row)
+    if (current.tradeVoided) throw new TradeOrderConflictError('关联交易已作废，不能再操作该申请')
 
     if (action === 'cancel') {
         if (current.status === 'cancelled') {
@@ -436,7 +618,7 @@ function changeTradeOrder(
     } else {
         if (!input) throw new TradeOrderConflictError('确认交易需要成交日期、单位净值和手续费')
         if (current.status !== 'pending') {
-            if (row.trade_id && sameConfirmation(row, input)) {
+            if (row.trade_id && sameConfirmation(row, input, originalTrade(database, userId, row.trade_id))) {
                 return current
             }
             throw new TradeOrderConflictError('交易申请已处理，不能重复使用不同的确认信息')
@@ -510,6 +692,7 @@ function toTradeOrder(row: TradeOrderRow): TradeOrderResponse {
         status: row.status,
         ...(row.expected_date ? { expectedDate: row.expected_date } : {}),
         ...(row.trade_id ? { tradeId: row.trade_id } : {}),
+        ...(row.trade_id ? { tradeVoided: Boolean(row.trade_voided) } : {}),
         ...(cashAmount !== undefined ? { cashAmount } : {})
     }
     return row.order_type === 'buy'
@@ -529,9 +712,9 @@ function sameOrderInput(order: TradeOrderResponse, input: CreateTradeOrderReques
 }
 
 // 比较确认请求是否与申请已保存的成交交易一致。
-function sameConfirmation(row: TradeOrderRow, input: ConfirmTradeOrderRequest): boolean {
-    return row.trade_date === input.date
-        && (row.order_type === 'buy' ? row.trade_shares === input.shares : input.shares === undefined)
-        && row.nav === input.nav
-        && row.fee === input.fee
+function sameConfirmation(row: TradeOrderRow, input: ConfirmTradeOrderRequest, original?: TradeResponse): boolean {
+    return (original?.date ?? row.trade_date) === input.date
+        && (row.order_type === 'buy' ? (original?.shares ?? row.trade_shares) === input.shares : input.shares === undefined)
+        && (original?.nav ?? row.nav) === input.nav
+        && (original?.fee ?? row.fee) === input.fee
 }

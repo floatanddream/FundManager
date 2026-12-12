@@ -40,7 +40,8 @@ async function getFundName(request: FastifyRequest<{ Params: FundParams }>, repl
         return success<FundNameResponse>({ fundName: catalogName }, `已从基金目录查询到基金 ${fundCode} 的名称`)
     }
 
-    const savedTrade = request.server.ledgerStore.listTrades(request.ledgerUserId).find((trade) => trade.fundCode === fundCode)
+    const savedTrade = request.server.ledgerStore.listTrades(request.ledgerUserId)
+        .find((trade) => !trade.voided && trade.fundCode === fundCode)
     if (savedTrade) {
         return success<FundNameResponse>({ fundName: savedTrade.fundName }, `已从账本交易记录查询到基金 ${fundCode} 的名称`)
     }

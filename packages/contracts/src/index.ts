@@ -4,6 +4,10 @@ export type { FundNameResponse } from './funds.js'
 export type {
     AssetSummaryResponse,
     CreateTradeRequest,
+    EditTradeRequest,
+    ReconciliationRow,
+    TradeRevision,
+    TradeVersionRequest,
     NavSource,
     PositionDetailResponse,
     PositionIntradayEstimate,

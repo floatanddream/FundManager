@@ -49,6 +49,10 @@ interface DividendReinvestmentInput extends TradeInput {
 export type CreateTradeRequest = BuyOrSellTradeInput | CashDividendInput | DividendReinvestmentInput
 
 export type TradeResponse = CreateTradeRequest & {
+    voided?: boolean;    //作废后保留账本记录，默认未作废(非必填)
+
+    version?: number;    //修改版本，初始为 0(非必填)
+
     id: string;    //交易编号(必填)
 
     cashAmount: number;    //对外实付或实收金额，红利再投为零(必填)
@@ -59,6 +63,30 @@ export type TradeResponse = CreateTradeRequest & {
 export type TradeListItem = TradeResponse & {
     displayFundName?: string;    //公共基金目录名称(非必填)
 }
+
+export interface ReconciliationRow {
+    trade: TradeListItem;    //本次参与核算的有效交易(必填)
+
+    shares: number;    //交易后的持有份额(必填)
+
+    cost: number;    //交易后的剩余持仓成本(必填)
+}
+
+export interface TradeRevision {
+    action: 'edit' | 'void';    //修正操作(必填)
+
+    before: TradeResponse;    //修改前的交易快照(必填)
+
+    after: TradeResponse;    //修改后的交易快照(必填)
+
+    createdAt: string;    //修正时间(必填)
+}
+
+export interface TradeVersionRequest {
+    version: number;    //用户查看交易时的版本(必填)
+}
+
+export type EditTradeRequest = TradeVersionRequest & Partial<CreateTradeRequest>
 
 export interface PositionResponse {
     availableShares: number;    //扣除待确认赎回后的可用份额(必填)

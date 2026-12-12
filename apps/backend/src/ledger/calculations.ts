@@ -58,9 +58,14 @@ export function cashAmountInCents(trade: CreateTradeRequest): bigint {
  * @remarks 采用加权平均成本，手工交易净值仅作为本账本估值回退。
  * @param trades 同一基金的交易记录
  * @param quote 最近确认净值，不存在时使用最近一笔申购或赎回净值
+ * @param onBalance 对账时接收每笔有效交易之后的份额和成本
  * @returns 当前持仓与已实现盈亏
  */
-export function calculatePosition(trades: Trade[], quote: Quote | null): Position {
+export function calculatePosition(
+    trades: Trade[],
+    quote: Quote | null,
+    onBalance?: (trade: Trade, shares: number, cost: number) => void
+): Position {
     if (trades.length === 0) {
         throw new Error('至少需要一笔交易才能计算持仓')
     }
@@ -80,37 +85,32 @@ export function calculatePosition(trades: Trade[], quote: Quote | null): Positio
     for (const trade of orderedTrades) {
         if (trade.type === 'cash_dividend') {
             realizedCents += scaledInteger(trade.dividendAmount, 2)
-            continue
-        }
-
-        if (trade.type === 'dividend_reinvestment') {
+        } else if (trade.type === 'dividend_reinvestment') {
             units += scaledInteger(trade.shares, 6)
             const amount = scaledInteger(trade.dividendAmount, 2)
             costCents += amount
             realizedCents += amount
-            continue
+        } else {
+            if (!quote) {
+                nav = trade.nav
+                navDate = trade.date
+            }
+            const tradeUnits = scaledInteger(trade.shares, 6)
+            const cashCents = cashAmountInCents(trade)
+            if (trade.type === 'buy') {
+                units += tradeUnits
+                costCents += cashCents
+            } else {
+                if (tradeUnits > units) {
+                    throw new Error(`卖出份额超过可用份额，基金代码 ${trade.fundCode}`)
+                }
+                const soldCostCents = roundedRatio(costCents * tradeUnits, units)
+                units -= tradeUnits
+                costCents -= soldCostCents
+                realizedCents += cashCents - soldCostCents
+            }
         }
-
-        if (!quote) {
-            nav = trade.nav
-            navDate = trade.date
-        }
-        const tradeUnits = scaledInteger(trade.shares, 6)
-        const cashCents = cashAmountInCents(trade)
-        if (trade.type === 'buy') {
-            units += tradeUnits
-            costCents += cashCents
-            continue
-        }
-
-        if (tradeUnits > units) {
-            throw new Error(`卖出份额超过可用份额，基金代码 ${trade.fundCode}`)
-        }
-
-        const soldCostCents = roundedRatio(costCents * tradeUnits, units)
-        units -= tradeUnits
-        costCents -= soldCostCents
-        realizedCents += cashCents - soldCostCents
+        onBalance?.(trade, Number(units) / 1_000_000, Number(costCents) / 100)
     }
 
     const latestTrade = orderedTrades[orderedTrades.length - 1]

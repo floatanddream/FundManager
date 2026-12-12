@@ -41,6 +41,8 @@ export function ledgerNotConfigured() {
 export function toTradeResponse(trade: Trade): TradeResponse {
     const common = {
         id: trade.id,
+        voided: trade.voided ?? false,
+        version: trade.version ?? 0,
         fundCode: trade.fundCode,
         fundName: trade.fundName,
         date: trade.date,

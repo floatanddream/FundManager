@@ -1,4 +1,4 @@
-import { hasAtMostDecimals } from '../ledger/precision.js'
+import { tradeBodySchema, tradeResponseSchema, validateTradePrecision } from '../ledger/trade-validation.js'
 import type { CreateTradeRequest, TradeListItem } from '@fundmanager/contracts'
 import { success, failure, responseSchema } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
@@ -17,42 +17,6 @@ import {
 interface TradeQuery {
     fundCode?: string;    //按基金代码筛选(非必填)
 }
-
-const tradeBodySchema = {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-        fundCode: { type: 'string', minLength: 1, maxLength: 20, pattern: '^[0-9A-Za-z]+$' },
-        fundName: { type: 'string', minLength: 1, maxLength: 120 },
-        type: { type: 'string', enum: ['buy', 'sell', 'cash_dividend', 'dividend_reinvestment'] },
-        date: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' },
-        shares: { type: 'number', exclusiveMinimum: 0, maximum: 100000000 },
-        nav: { type: 'number', exclusiveMinimum: 0, maximum: 100000 },
-        fee: { type: 'number', minimum: 0, maximum: 1000000000 },
-        dividendAmount: { type: 'number', exclusiveMinimum: 0, maximum: 1000000000 }
-    },
-    allOf: [
-        { required: ['fundCode', 'fundName', 'type', 'date'] },
-        {
-            if: { properties: { type: { enum: ['buy', 'sell'] } } },
-            then: { required: ['shares', 'nav', 'fee'], not: { required: ['dividendAmount'] } }
-        },
-        {
-            if: { properties: { type: { const: 'cash_dividend' } } },
-            then: {
-                required: ['dividendAmount'],
-                not: { anyOf: [{ required: ['shares'] }, { required: ['nav'] }, { required: ['fee'] }] }
-            }
-        },
-        {
-            if: { properties: { type: { const: 'dividend_reinvestment' } } },
-            then: {
-                required: ['shares', 'dividendAmount'],
-                not: { anyOf: [{ required: ['nav'] }, { required: ['fee'] }] }
-            }
-        }
-    ]
-} as const
 
 /** 注册账本交易查询与录入 API。 */
 const trades: FastifyPluginAsync = async (fastify) => {
@@ -165,67 +129,7 @@ async function createTrade(request: FastifyRequest<{ Body: CreateTradeRequest }>
     }
 }
 
-const tradeResponseSchema = {
-    type: 'object',
-    required: ['id', 'fundCode', 'fundName', 'type', 'date', 'cashAmount', 'createdAt'],
-    properties: {
-        id: { type: 'string' },
-        fundCode: { type: 'string' },
-        fundName: { type: 'string' },
-        type: { type: 'string', enum: ['buy', 'sell', 'cash_dividend', 'dividend_reinvestment'] },
-        date: { type: 'string' },
-        shares: { type: 'number' },
-        nav: { type: 'number' },
-        fee: { type: 'number' },
-        dividendAmount: { type: 'number' },
-        cashAmount: { type: 'number' },
-        createdAt: { type: 'string' }
-    }
-} as const
-
 const messageResponseSchema = responseSchema({ type: 'null' })
-
-// 校验交易小数精度和日期格式。
-function validateTradePrecision(trade: CreateTradeRequest): string | null {
-    const tradeDate = new Date(`${trade.date}T00:00:00.000Z`)
-    if (Number.isNaN(tradeDate.getTime()) || tradeDate.toISOString().slice(0, 10) !== trade.date) {
-        return '交易日期无效'
-    }
-
-    if (trade.type === 'buy' || trade.type === 'sell') {
-        if (trade.dividendAmount !== undefined) {
-            return '申购或赎回不能填写分红金额'
-        }
-        if (!hasAtMostDecimals(trade.shares, 6)) {
-            return '份额最多支持 6 位小数'
-        }
-        if (!hasAtMostDecimals(trade.nav, 8)) {
-            return '净值最多支持 8 位小数'
-        }
-        if (!hasAtMostDecimals(trade.fee, 2)) {
-            return '手续费最多支持 2 位小数'
-        }
-    } else if (trade.type === 'cash_dividend') {
-        if (trade.shares !== undefined || trade.nav !== undefined || trade.fee !== undefined) {
-            return '现金分红只填写实际到账金额'
-        }
-        if (!hasAtMostDecimals(trade.dividendAmount, 2)) {
-            return '分红金额最多支持 2 位小数'
-        }
-    } else {
-        if (trade.nav !== undefined || trade.fee !== undefined) {
-            return '红利再投只填写确认份额和转投金额'
-        }
-        if (!hasAtMostDecimals(trade.shares, 6)) {
-            return '份额最多支持 6 位小数'
-        }
-        if (!hasAtMostDecimals(trade.dividendAmount, 2)) {
-            return '分红金额最多支持 2 位小数'
-        }
-    }
-
-    return null
-}
 
 // 返回接口响应和日志中使用的交易类型名称。
 function tradeTypeName(type: CreateTradeRequest['type']): string {

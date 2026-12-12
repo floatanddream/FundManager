@@ -7,6 +7,10 @@ export type Trade = CreateTradeRequest & {
     userId: string;    //账本用户编号(必填)
 
     createdAt: string;    //记录创建时间(必填)
+
+    voided?: boolean;    //交易是否已作废(非必填)
+
+    version?: number;    //交易修订版本(非必填)
 }
 
 /** 基金最近一次确认净值。 */

@@ -1,5 +1,6 @@
-import type { AssetSummaryResponse, PositionDetailResponse, PositionResponse } from '@fundmanager/contracts'
-import { success, failure } from '../response.js'
+import type { AssetSummaryResponse, PositionDetailResponse, PositionResponse, ReconciliationRow } from '@fundmanager/contracts'
+import { success, failure, responseSchema } from '../response.js'
+import { tradeResponseSchema } from '../ledger/trade-validation.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { getBeijingDate } from '../funds/trading-calendar.js'
 import { calculateIntradayValuation, calculatePosition, calculatePositions } from '../ledger/calculations.js'
@@ -14,18 +15,56 @@ interface FundParams {
 const assets: FastifyPluginAsync = async (fastify) => {
     fastify.get('/api/assets', { preHandler: authenticateLedger }, getAssets)
 
-    fastify.get<{ Params: FundParams }>('/api/assets/:fundCode', {
+    const options = {
         preHandler: authenticateLedger,
         schema: {
             params: {
                 type: 'object',
                 required: ['fundCode'],
-                properties: {
-                    fundCode: { type: 'string', minLength: 1, maxLength: 20, pattern: '^[0-9A-Za-z]+$' }
-                }
+                properties: { fundCode: { type: 'string', pattern: '^[0-9A-Za-z]{1,20}$' } }
             }
         }
-    }, getFundPosition)
+    }
+    fastify.get<{ Params: FundParams }>('/api/assets/:fundCode', options, getFundPosition)
+    fastify.get<{ Params: FundParams }>('/api/assets/:fundCode/reconciliation', {
+        preHandler: authenticateLedger,
+        schema: {
+            ...options.schema,
+            response: {
+                200: responseSchema({
+                    type: 'array',
+                    items: {
+                        type: 'object',
+                        required: ['trade', 'shares', 'cost'],
+                        properties: { trade: tradeResponseSchema, shares: { type: 'number' }, cost: { type: 'number' } }
+                    }
+                })
+            }
+        }
+    }, getReconciliation)
+}
+
+/**
+ * 按确认及入账顺序返回每笔有效交易后的持有份额与剩余成本。
+ *
+ * @param request 包含目标基金代码和账本身份
+ * @param reply 未配置账本时设置响应状态
+ * @returns 有效交易和对应余额，全部作废时返回空数组
+ * @remarks 只计算当前用户的已确认交易，不保存用户填写的平台数据。
+ */
+async function getReconciliation(request: FastifyRequest<{ Params: FundParams }>, reply: FastifyReply) {
+    const store = request.server.ledgerStore
+    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    const { fundCode } = request.params
+    const { trades } = store.getFundData(request.ledgerUserId, fundCode)
+    const active = trades.filter((trade) => !trade.voided)
+    const rows: ReconciliationRow[] = []
+    if (active.length) {
+        calculatePosition(active, null, (trade, shares, cost) => {
+            rows.push({ trade: toTradeResponse(trade), shares, cost })
+        })
+    }
+    return success(rows, `已核算基金 ${fundCode} 的 ${rows.length} 笔有效交易`)
 }
 
 /**
@@ -47,12 +86,14 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     const { fundCode } = request.params
     const { trades, quotes } = store.getFundData(userId, fundCode)
 
-    if (trades.length === 0) {
-        return reply.code(404).send(failure('FUND_NOT_FOUND', `账本中没有基金 ${fundCode} 的交易记录`))
+    const active = trades.filter((trade) => !trade.voided)
+    if (active.length === 0) {
+        const msg = trades.length ? `基金 ${fundCode} 的交易均已作废` : `账本中没有基金 ${fundCode} 的交易记录`
+        return reply.code(404).send(failure('FUND_NOT_FOUND', msg))
     }
 
     const quote = quotes.get(fundCode)
-    const position = withAvailableShares(calculatePosition(trades, quote ?? null), store.getFrozenShares(userId))
+    const position = withAvailableShares(calculatePosition(active, quote ?? null), store.getFrozenShares(userId))
     const today = getBeijingDate()
     const estimate = position.shares > 0 && (!quote || quote.navDate < today) ? store.getLatestIntradayEstimate(fundCode, today) : null
     const responseTrades = [...trades]

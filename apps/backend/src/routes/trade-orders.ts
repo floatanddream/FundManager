@@ -39,6 +39,7 @@ const orderSchema = {
         id: { type: 'string' },
         status: { type: 'string' },
         tradeId: { type: 'string' },
+        tradeVoided: { type: 'boolean' },
         cashAmount: { type: 'number' }
     }
 }
