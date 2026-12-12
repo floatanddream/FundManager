@@ -1,3 +1,4 @@
+export type { IndustryView, AllocationResponse, IndustryReport, FundIndustriesResponse, AssetIndustriesResponse } from './industries.js'
 export type { ConfirmTradeOrderRequest, CreateTradeOrderRequest, TradeOrderResponse } from './trade-orders.js'
 export type { ApiErrorResponse, ApiResponse, ApiSuccess } from './api.js'
 export type { FundNameResponse } from './funds.js'

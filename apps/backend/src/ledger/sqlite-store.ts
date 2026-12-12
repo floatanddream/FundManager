@@ -1,3 +1,4 @@
+import { readAllocation, readStockReport, writePortfolio } from './portfolio-store.js'
 import type {
     ConfirmTradeOrderRequest,
     CreateTradeOrderRequest,
@@ -224,6 +225,43 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
                 SELECT DISTINCT trade_date FROM fund_intraday_estimates WHERE fund_code = ? ORDER BY trade_date
             `).all(fundCode)
             return dates.map((row) => String(row.trade_date))
+        },
+
+        getAllocation: (code) => readAllocation(database, code),
+
+        getStockReport: (code, full) => readStockReport(database, code, full),
+
+        savePortfolio(code, data) {
+            inTransaction(database, () => writePortfolio(database, code, data))
+        },
+
+        getIndustryReport(fundCode) {
+            const report = database.prepare(`
+                SELECT report_date FROM fund_industry_allocations
+                WHERE fund_code = ? ORDER BY report_date DESC LIMIT 1
+            `).get(fundCode) as { report_date: string } | undefined
+            if (!report) return null
+
+            const rows = database.prepare(`
+                SELECT industry_name AS name, weight FROM fund_industry_allocations
+                WHERE fund_code = ? AND report_date = ? ORDER BY weight DESC, industry_name
+            `).all(fundCode, report.report_date) as Array<{ name: string; weight: number }>
+            return { fundCode, reportDate: report.report_date, industries: rows }
+        },
+
+        saveIndustryReport(report) {
+            inTransaction(database, () => {
+                database.prepare(`
+                    DELETE FROM fund_industry_allocations WHERE fund_code = ? AND report_date = ?
+                `).run(report.fundCode, report.reportDate)
+                const saveIndustry = database.prepare(`
+                    INSERT INTO fund_industry_allocations (fund_code, report_date, industry_name, weight)
+                    VALUES (?, ?, ?, ?)
+                `)
+                for (const industry of report.industries) {
+                    saveIndustry.run(report.fundCode, report.reportDate, industry.name, industry.weight)
+                }
+            })
         }
     }
 }

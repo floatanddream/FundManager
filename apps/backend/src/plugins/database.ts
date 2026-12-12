@@ -10,7 +10,9 @@ const migrationNames = [
     '002_intraday_estimates.sql',
     '003_trade_dividends.sql',
     '004_trade_orders.sql',
-    '005_trade_revisions.sql'
+    '005_trade_revisions.sql',
+    '006_fund_industry_allocations.sql',
+    '007_portfolio.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */

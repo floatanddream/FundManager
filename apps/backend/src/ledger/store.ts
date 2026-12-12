@@ -1,3 +1,4 @@
+import type { Allocation, Portfolio } from '../funds/portfolio.js'
 import type {
     CreateTradeRequest,
     ConfirmTradeOrderRequest,
@@ -6,6 +7,7 @@ import type {
 } from '@fundmanager/contracts'
 import type { TradeRevision } from '@fundmanager/contracts'
 import type { IntradayEstimate, Quote, Trade } from './types.js'
+import type { IndustryReport } from '@fundmanager/contracts'
 
 /** 交易创建结果。 */
 export interface TradeCreationResult {
@@ -23,6 +25,12 @@ export interface LedgerData {
 
 /** 账本数据存储接口。 */
 export interface LedgerStore {
+    getAllocation(fundCode: string): Allocation | null
+
+    getStockReport(fundCode: string, full: boolean): IndustryReport | null
+
+    savePortfolio(fundCode: string, data: Portfolio): void
+
     /** 查询用户全部交易。 */
     listTrades(userId: string): Trade[]
 
@@ -85,6 +93,12 @@ export interface LedgerStore {
 
     /** 按日期升序返回该基金实际保存过估值的日期。 */
     listIntradayDates(fundCode: string): string[]
+
+    /** 查询指定基金已保存的最新行业披露报告。 */
+    getIndustryReport(fundCode: string): IndustryReport | null
+
+    /** 保存指定基金一个报告期的行业权重，保留其他报告期供历史分析。 */
+    saveIndustryReport(report: IndustryReport): void
 }
 
 /** 表示用户账本中没有指定交易。 */
