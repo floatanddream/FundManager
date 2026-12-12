@@ -53,9 +53,9 @@ pnpm dev
 
 ### Web 与后端的响应约定
 
-后端响应均包含 `code`、`data` 和 `msg`。成功时 `code` 为字符串 `"0"`，`data` 保留原始 JSON 类型，`msg` 说明此次操作的结果。例如空交易列表返回 `{"code":"0","data":[],"msg":"账本暂无交易记录"}`。新交易仍返回 HTTP 201，幂等重试返回 HTTP 200。
+Fastify 响应体中的 `code` 为数字，与实际 HTTP 状态码一致。成功时 `errorCode` 为 `null`，`data` 保留原始 JSON 类型，`msg` 说明操作结果。例如空交易列表返回 `{"code":200,"errorCode":null,"data":[],"msg":"账本暂无交易记录"}`。新交易返回 201，幂等重试返回 200。
 
-失败时保留相应的 HTTP 状态码，`data` 为 `null`，`msg` 提供错误说明。例如令牌无效返回 HTTP 401 和 `INVALID_TOKEN`，身份配置缺失返回 HTTP 503 和 `AUTH_NOT_CONFIGURED`。Web 从成功响应读取 `data`，从失败响应读取 `msg`。
+失败时 `code` 为 4xx 或 5xx，`errorCode` 保留原业务错误标识，`data` 为 `null`，`msg` 提供错误说明。例如令牌无效返回 401 和 `INVALID_TOKEN`，身份配置缺失返回 503 和 `AUTH_NOT_CONFIGURED`。旧客户端需要将 `code === "0"` 改为判断 HTTP 2xx，并从 `errorCode` 读取业务错误。
 
 ### 连接个人账本
 

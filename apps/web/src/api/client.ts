@@ -51,7 +51,7 @@ export async function requestJson<T>(
             }
 
             const payload = await response.json() as ApiResponse<T>
-            if (payload.code !== '0' || !('data' in payload)) {
+            if (payload.code !== response.status || !('data' in payload) || payload.errorCode !== null) {
                 const error = new Error(payload.msg || '接口响应格式异常') as ApiFailure
                 error.status = response.status
                 throw error

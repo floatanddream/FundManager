@@ -85,7 +85,8 @@ test('采集端无数据或暂时失败时保留上次确认净值', async () =>
 
     const failed = await app.inject({ method: 'POST', url: syncUrl, headers })
     assert.equal(failed.statusCode, 502, failed.payload)
-    assert.equal(failed.json().code, 'FUND_NAV_COLLECTOR_UNAVAILABLE')
+    assert.equal(failed.json().code, 502)
+    assert.equal(failed.json().errorCode, 'FUND_NAV_COLLECTOR_UNAVAILABLE')
 
     const assets = await app.inject({ url: '/api/assets', headers })
     assert.equal(assets.json().data.positions[0].navDate, confirmedNav.navDate)

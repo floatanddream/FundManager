@@ -1,6 +1,6 @@
 import { tradeBodySchema, tradeResponseSchema, validateTradePrecision } from '../ledger/trade-validation.js'
 import type { CreateTradeRequest, TradeListItem } from '@fundmanager/contracts'
-import { success, failure, responseSchema } from '../response.js'
+import { success, sendFailure, responseSchema } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import {
     authenticateLedger,
@@ -68,7 +68,7 @@ async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, 
     const userId = request.ledgerUserId
 
     if (!store || !userId) {
-        return reply.code(503).send(ledgerNotConfigured())
+        return ledgerNotConfigured(reply)
     }
 
     const userTrades = store.listTrades(userId)
@@ -98,13 +98,13 @@ async function listTrades(request: FastifyRequest<{ Querystring: TradeQuery }>, 
 async function createTrade(request: FastifyRequest<{ Body: CreateTradeRequest }>, reply: FastifyReply) {
     const validationError = validateTradePrecision(request.body)
     if (validationError) {
-        return reply.code(400).send(failure('INVALID_REQUEST', validationError))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', validationError)
     }
 
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId
     if (!store || !userId) {
-        return reply.code(503).send(ledgerNotConfigured())
+        return ledgerNotConfigured(reply)
     }
 
     try {
@@ -114,16 +114,16 @@ async function createTrade(request: FastifyRequest<{ Body: CreateTradeRequest }>
         const statusCode = duplicate ? 200 : 201
         const subject = `基金 ${trade.fundCode} 的${tradeTypeName(trade.type)}`
         const msg = duplicate ? `${subject}已入账，已返回原记录` : `已记录${subject}`
-        return reply.code(statusCode).send(success(toTradeResponse(trade), msg))
+        return reply.code(statusCode).send(success(toTradeResponse(trade), msg, statusCode))
     } catch (error) {
         if (error instanceof InsufficientSharesError) {
-            return reply.code(409).send(failure('INSUFFICIENT_SHARES', error.message))
+            return sendFailure(reply, 409, 'INSUFFICIENT_SHARES', error.message)
         }
         if (error instanceof DividendPurchaseNotFoundError) {
-            return reply.code(409).send(failure('DIVIDEND_PURCHASE_NOT_FOUND', error.message))
+            return sendFailure(reply, 409, 'DIVIDEND_PURCHASE_NOT_FOUND', error.message)
         }
         if (error instanceof IdempotencyConflictError) {
-            return reply.code(409).send(failure('IDEMPOTENCY_CONFLICT', error.message))
+            return sendFailure(reply, 409, 'IDEMPOTENCY_CONFLICT', error.message)
         }
         throw error
     }

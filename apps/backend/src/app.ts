@@ -1,4 +1,4 @@
-import { failure } from './response.js'
+import { sendFailure } from './response.js'
 import { join } from 'node:path'
 import AutoLoad, { AutoloadPluginOptions } from '@fastify/autoload'
 import { FastifyPluginAsync, FastifyServerOptions } from 'fastify'
@@ -16,7 +16,7 @@ const app: FastifyPluginAsync<AppOptions> = async (
   opts
 ): Promise<void> => {
     fastify.setNotFoundHandler((request, reply) => {
-        return reply.code(404).send(failure('NOT_FOUND', `未找到匹配的 ${request.method} 接口，请检查请求路径和方法`))
+        return sendFailure(reply, 404, 'NOT_FOUND', `未找到匹配的 ${request.method} 接口，请检查请求路径和方法`)
     })
 
     fastify.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
@@ -25,15 +25,15 @@ const app: FastifyPluginAsync<AppOptions> = async (
             request.log.error({ err: error }, '处理请求失败')
             const route = request.routeOptions.url ?? ''
             const operation = [request.method, route].filter(Boolean).join(' ')
-            return reply.code(status).send(failure('INTERNAL_ERROR', `服务器未能处理 ${operation} 请求，请稍后重试`))
+            return sendFailure(reply, status, 'INTERNAL_ERROR', `服务器未能处理 ${operation} 请求，请稍后重试`)
         }
 
         if (status === 415) {
-            return reply.code(status).send(failure('HTTP_415', '请求内容类型不受支持，请使用 application/json'))
+            return sendFailure(reply, status, 'HTTP_415', '请求内容类型不受支持，请使用 application/json')
         }
 
         const msg = requestErrorMessage(error)
-        return reply.code(status).send(failure(status === 400 ? 'INVALID_REQUEST' : 'HTTP_' + status, msg))
+        return sendFailure(reply, status, status === 400 ? 'INVALID_REQUEST' : 'HTTP_' + status, msg)
     })
 
   // Do not touch the following lines

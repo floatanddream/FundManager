@@ -8,7 +8,7 @@ import {
     TradeOrderConflictError,
     TradeOrderNotFoundError
 } from '../ledger/store.js'
-import { failure, responseSchema, success } from '../response.js'
+import { sendFailure, responseSchema, success } from '../response.js'
 
 interface OrderParams {
     id: string;    //当前账本的申请编号(必填)
@@ -102,7 +102,7 @@ const tradeOrders: FastifyPluginAsync = async (fastify) => {
  */
 async function listOrders(request: FastifyRequest<{ Querystring: OrderQuery }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     const orders = store.listTradeOrders(request.ledgerUserId, request.query.fundCode)
     return success(orders, `已查询交易申请，共 ${orders.length} 笔`)
 }
@@ -117,23 +117,24 @@ async function listOrders(request: FastifyRequest<{ Querystring: OrderQuery }>, 
  */
 async function createOrder(request: FastifyRequest<{ Body: CreateTradeOrderRequest }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     const input = request.body
     if (input.expectedDate && input.expectedDate < input.date) {
-        return reply.code(400).send(failure('INVALID_REQUEST', '预计确认日期不能早于申请日期'))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', '预计确认日期不能早于申请日期')
     }
     if (input.type === 'buy' && !hasAtMostDecimals(input.amount, 2)) {
-        return reply.code(400).send(failure('INVALID_REQUEST', '申购金额最多支持 2 位小数'))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', '申购金额最多支持 2 位小数')
     }
     if (input.type === 'sell' && !hasAtMostDecimals(input.shares, 6)) {
-        return reply.code(400).send(failure('INVALID_REQUEST', '赎回份额最多支持 6 位小数'))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', '赎回份额最多支持 6 位小数')
     }
     try {
         const key = request.headers['idempotency-key']
         const { order, duplicate } = store.createTradeOrder(request.ledgerUserId, input, typeof key === 'string' ? key : undefined)
         const name = input.type === 'buy' ? '申购' : '赎回'
         const msg = duplicate ? `已返回原${name}申请` : `已记录基金 ${input.fundCode} 的${name}申请`
-        return reply.code(duplicate ? 200 : 201).send(success(order, msg))
+        const statusCode = duplicate ? 200 : 201
+        return reply.code(statusCode).send(success(order, msg, statusCode))
     } catch (error) {
         return orderError(error, reply)
     }
@@ -150,7 +151,7 @@ async function createOrder(request: FastifyRequest<{ Body: CreateTradeOrderReque
 async function confirmOrder(request: FastifyRequest<{ Params: OrderParams; Body: ConfirmTradeOrderRequest }>, reply: FastifyReply) {
     const { shares, nav, fee } = request.body
     if ((shares !== undefined && !hasAtMostDecimals(shares, 6)) || !hasAtMostDecimals(nav, 8) || !hasAtMostDecimals(fee, 2)) {
-        return reply.code(400).send(failure('INVALID_REQUEST', '确认份额、净值和手续费最多分别保留 6、8、2 位小数'))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', '确认份额、净值和手续费最多分别保留 6、8、2 位小数')
     }
     return changeOrder(request, reply, 'confirm', request.body)
 }
@@ -187,7 +188,7 @@ function changeOrder(
     input?: ConfirmTradeOrderRequest
 ) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     try {
         const order = store.updateTradeOrder(request.ledgerUserId, request.params.id, action, input)
         const msg = { confirm: '交易已确认入账', cancel: '交易申请已撤销', settle: '赎回款已标记到账' }
@@ -199,10 +200,10 @@ function changeOrder(
 
 // 未知异常交给应用统一记录。
 function orderError(error: unknown, reply: FastifyReply) {
-    if (error instanceof TradeOrderNotFoundError) return reply.code(404).send(failure('ORDER_NOT_FOUND', error.message))
-    if (error instanceof TradeOrderConflictError) return reply.code(409).send(failure('ORDER_CONFLICT', error.message))
-    if (error instanceof InsufficientSharesError) return reply.code(409).send(failure('INSUFFICIENT_SHARES', error.message))
-    if (error instanceof IdempotencyConflictError) return reply.code(409).send(failure('IDEMPOTENCY_CONFLICT', error.message))
+    if (error instanceof TradeOrderNotFoundError) return sendFailure(reply, 404, 'ORDER_NOT_FOUND', error.message)
+    if (error instanceof TradeOrderConflictError) return sendFailure(reply, 409, 'ORDER_CONFLICT', error.message)
+    if (error instanceof InsufficientSharesError) return sendFailure(reply, 409, 'INSUFFICIENT_SHARES', error.message)
+    if (error instanceof IdempotencyConflictError) return sendFailure(reply, 409, 'IDEMPOTENCY_CONFLICT', error.message)
     throw error
 }
 

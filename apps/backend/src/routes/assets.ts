@@ -3,7 +3,7 @@ import type { ProfitHistoryQuery, ProfitHistoryResponse } from '@fundmanager/con
 import { historyTarget, isHistoryTradingDay } from '../funds/nav-history.js'
 import { calculateProfitHistory, calculateUnitCost } from '../ledger/profit-history.js'
 import type { LedgerStore } from '../ledger/store.js'
-import { success, failure, responseSchema } from '../response.js'
+import { success, sendFailure, responseSchema } from '../response.js'
 import { tradeResponseSchema } from '../ledger/trade-validation.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { getBeijingDate } from '../funds/trading-calendar.js'
@@ -68,14 +68,14 @@ async function getProfitHistory(
     request: FastifyRequest<{ Params: FundParams; Querystring: ProfitHistoryQuery }>, reply: FastifyReply
 ) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     const { startDate, endDate } = request.query
     if (startDate && endDate && startDate > endDate) {
-        return reply.code(400).send(failure('INVALID_REQUEST', '收益查询开始日期不能晚于结束日期'))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', '收益查询开始日期不能晚于结束日期')
     }
     const { fundCode } = request.params
     const active = store.getFundData(request.ledgerUserId, fundCode).trades.filter((trade) => !trade.voided)
-    if (!active.length) return reply.code(404).send(failure('FUND_NOT_FOUND', `账本中没有基金 ${fundCode} 的有效交易`))
+    if (!active.length) return sendFailure(reply, 404, 'FUND_NOT_FOUND', `账本中没有基金 ${fundCode} 的有效交易`)
     const history = calculateProfitHistory(active, store.getNavHistory(fundCode, active[0].date), isHistoryTradingDay)
     const last = history.at(-1)
     const pending = !last || last.date < active[active.length - 1].date
@@ -95,7 +95,7 @@ async function getProfitHistory(
  */
 async function getReconciliation(request: FastifyRequest<{ Params: FundParams }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     const { fundCode } = request.params
     const { trades } = store.getFundData(request.ledgerUserId, fundCode)
     const active = trades.filter((trade) => !trade.voided)
@@ -121,7 +121,7 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     const userId = request.ledgerUserId
 
     if (!store || !userId) {
-        return reply.code(503).send(ledgerNotConfigured())
+        return ledgerNotConfigured(reply)
     }
 
     const { fundCode } = request.params
@@ -130,7 +130,7 @@ async function getFundPosition(request: FastifyRequest<{ Params: FundParams }>, 
     const active = trades.filter((trade) => !trade.voided)
     if (active.length === 0) {
         const msg = trades.length ? `基金 ${fundCode} 的交易均已作废` : `账本中没有基金 ${fundCode} 的交易记录`
-        return reply.code(404).send(failure('FUND_NOT_FOUND', msg))
+        return sendFailure(reply, 404, 'FUND_NOT_FOUND', msg)
     }
 
     const quote = quotes.get(fundCode)
@@ -169,7 +169,7 @@ async function getAssets(request: FastifyRequest, reply: FastifyReply) {
     const userId = request.ledgerUserId
 
     if (!store || !userId) {
-        return reply.code(503).send(ledgerNotConfigured())
+        return ledgerNotConfigured(reply)
     }
 
     const { trades, quotes } = store.getLedgerData(userId)

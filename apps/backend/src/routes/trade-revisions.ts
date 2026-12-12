@@ -5,7 +5,7 @@ import { tradeBodySchema, tradeResponseSchema, validateTradePrecision } from '..
 import {
     DividendPurchaseNotFoundError, InsufficientSharesError, TradeConflictError, TradeNotFoundError
 } from '../ledger/store.js'
-import { failure, responseSchema, success } from '../response.js'
+import { sendFailure, responseSchema, success } from '../response.js'
 
 interface TradeParams {
     id: string;    //待修正或查询的交易编号(必填)
@@ -63,18 +63,18 @@ const revisions: FastifyPluginAsync = async (fastify) => {
 async function editTrade(request: FastifyRequest<{ Params: TradeParams; Body: EditTradeRequest }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId
-    if (!store || !userId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !userId) return ledgerNotConfigured(reply)
     const { id } = request.params
     const current = store.getTrade(userId, id)
-    if (!current) return reply.code(404).send(failure('TRADE_NOT_FOUND', '账本中没有这笔交易'))
+    if (!current) return sendFailure(reply, 404, 'TRADE_NOT_FOUND', '账本中没有这笔交易')
     const { version, ...patch } = request.body
     if ((patch.type && patch.type !== current.type) || (patch.fundCode && patch.fundCode !== current.fundCode)) {
-        return reply.code(400).send(failure('INVALID_REQUEST', '更换基金或交易类型时，请作废原记录后重新录入'))
+        return sendFailure(reply, 400, 'INVALID_REQUEST', '更换基金或交易类型时，请作废原记录后重新录入')
     }
     const { fundCode, fundName, type, date, shares, nav, fee, dividendAmount } = current
     const input = { fundCode, fundName, type, date, shares, nav, fee, dividendAmount, ...patch } as CreateTradeRequest
     const error = validateTradePrecision(input)
-    if (error) return reply.code(400).send(failure('INVALID_REQUEST', error))
+    if (error) return sendFailure(reply, 400, 'INVALID_REQUEST', error)
     try {
         const result = store.reviseTrade(userId, id, version, input)
         const msg = result.version === version ? '交易内容没有变化，已保留原记录' : `已修正基金 ${result.fundCode} 的交易记录`
@@ -94,7 +94,7 @@ async function editTrade(request: FastifyRequest<{ Params: TradeParams; Body: Ed
  */
 async function voidTrade(request: FastifyRequest<{ Params: TradeParams; Body: TradeVersionRequest }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     try {
         const result = store.reviseTrade(request.ledgerUserId, request.params.id, request.body.version, null)
         return success(toTradeResponse(result), `已作废基金 ${result.fundCode} 的交易记录`)
@@ -113,7 +113,7 @@ async function voidTrade(request: FastifyRequest<{ Params: TradeParams; Body: Tr
  */
 async function listRevisions(request: FastifyRequest<{ Params: TradeParams }>, reply: FastifyReply) {
     const store = request.server.ledgerStore
-    if (!store || !request.ledgerUserId) return reply.code(503).send(ledgerNotConfigured())
+    if (!store || !request.ledgerUserId) return ledgerNotConfigured(reply)
     try {
         const data = store.listTradeRevisions(request.ledgerUserId, request.params.id)
         return success(data, `已查询交易修改历史，共 ${data.length} 条`)
@@ -124,9 +124,9 @@ async function listRevisions(request: FastifyRequest<{ Params: TradeParams }>, r
 
 // 不向其他账本透露交易是否存在。
 function revisionError(error: unknown, reply: FastifyReply) {
-    if (error instanceof TradeNotFoundError) return reply.code(404).send(failure('TRADE_NOT_FOUND', error.message))
+    if (error instanceof TradeNotFoundError) return sendFailure(reply, 404, 'TRADE_NOT_FOUND', error.message)
     if (error instanceof TradeConflictError || error instanceof InsufficientSharesError || error instanceof DividendPurchaseNotFoundError) {
-        return reply.code(409).send(failure('TRADE_CONFLICT', error.message))
+        return sendFailure(reply, 409, 'TRADE_CONFLICT', error.message)
     }
     throw error
 }

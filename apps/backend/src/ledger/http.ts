@@ -1,5 +1,5 @@
 import type { TradeResponse } from '@fundmanager/contracts'
-import { failure } from '../response.js'
+import { sendFailure } from '../response.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Trade } from './types.js'
@@ -11,7 +11,7 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
     const userId = process.env.FUND_LEDGER_USER_ID
 
     if (!token || !userId) {
-        await reply.code(503).send(failure('AUTH_NOT_CONFIGURED', '后端尚未配置账本用户或访问令牌'))
+        await sendFailure(reply, 503, 'AUTH_NOT_CONFIGURED', '后端尚未配置账本用户或访问令牌')
         return
     }
 
@@ -20,12 +20,12 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
 
     if (!sameToken(token, bearerToken)) {
         const msg = authorization ? '账本访问令牌无效，请重新连接账本' : '缺少账本访问令牌，请先连接账本'
-        await reply.code(401).send(failure('INVALID_TOKEN', msg))
+        await sendFailure(reply, 401, 'INVALID_TOKEN', msg)
         return
     }
 
     if (!request.server.ledgerStore) {
-        await reply.code(503).send(ledgerNotConfigured())
+        await ledgerNotConfigured(reply)
         return
     }
 
@@ -33,8 +33,8 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
 }
 
 /** 在请求缺少数据库配置时，返回可定位到服务端配置的错误提示。 */
-export function ledgerNotConfigured() {
-    return failure('LEDGER_NOT_CONFIGURED', '后端尚未配置账本数据库，请设置数据库路径')
+export function ledgerNotConfigured(reply: FastifyReply) {
+    return sendFailure(reply, 503, 'LEDGER_NOT_CONFIGURED', '后端尚未配置账本数据库，请设置数据库路径')
 }
 
 /** 将内部交易记录转换为 API 返回字段。 */

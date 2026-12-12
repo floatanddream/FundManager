@@ -21,7 +21,8 @@ test('精确匹配目录代码，复用账本名称并处理目录无结果', as
 
     const missing = await app.inject({ url: '/api/funds/001558/name', headers })
     assert.equal(missing.statusCode, 404)
-    assert.equal(missing.json().code, 'FUND_NOT_FOUND')
+    assert.equal(missing.json().code, 404)
+    assert.equal(missing.json().errorCode, 'FUND_NOT_FOUND')
 
     const saved = await app.inject({
         method: 'POST', url: '/api/trades', headers,
@@ -51,7 +52,8 @@ test('目录请求失败时返回可手填的错误提示', async () => {
         headers: { authorization: 'Bearer fund-test-token' },
     })
     assert.equal(response.statusCode, 503)
-    assert.equal(response.json().code, 'FUND_CATALOG_UNAVAILABLE')
+    assert.equal(response.json().code, 503)
+    assert.equal(response.json().errorCode, 'FUND_CATALOG_UNAVAILABLE')
     assert.match(response.json().msg, /手动填写/)
     const headers = { authorization: 'Bearer fund-test-token' }
     const saved = await app.inject({

@@ -1,7 +1,7 @@
 import type { FundNameResponse } from '@fundmanager/contracts'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticateLedger, ledgerNotConfigured } from '../ledger/http.js'
-import { failure, success } from '../response.js'
+import { sendFailure, success } from '../response.js'
 
 interface FundParams {
     fundCode: string;    //基金代码(必填)
@@ -32,7 +32,7 @@ const funds: FastifyPluginAsync = async (fastify) => {
 async function getFundName(request: FastifyRequest<{ Params: FundParams }>, reply: FastifyReply) {
     const { fundCode } = request.params
     if (!request.server.ledgerStore || !request.ledgerUserId) {
-        return reply.code(503).send(ledgerNotConfigured())
+        return ledgerNotConfigured(reply)
     }
     const catalog = await request.server.getFundCatalog()
     const catalogName = catalog.names.get(fundCode)
@@ -46,9 +46,9 @@ async function getFundName(request: FastifyRequest<{ Params: FundParams }>, repl
         return success<FundNameResponse>({ fundName: savedTrade.fundName }, `已从账本交易记录查询到基金 ${fundCode} 的名称`)
     }
     if (!catalog.available) {
-        return reply.code(503).send(failure('FUND_CATALOG_UNAVAILABLE', '基金目录暂不可用，请手动填写基金名称'))
+        return sendFailure(reply, 503, 'FUND_CATALOG_UNAVAILABLE', '基金目录暂不可用，请手动填写基金名称')
     }
-    return reply.code(404).send(failure('FUND_NOT_FOUND', `未查到基金 ${fundCode} 的名称，请检查代码或手动填写`))
+    return sendFailure(reply, 404, 'FUND_NOT_FOUND', `未查到基金 ${fundCode} 的名称，请检查代码或手动填写`)
 }
 
 export default funds

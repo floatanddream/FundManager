@@ -27,7 +27,8 @@ test('用独立内存账本从录入交易核对到资产详情', async () => {
             method: 'POST', url: '/api/trades', headers, payload: { ...fund, ...trade },
         })
         assert.equal(response.statusCode, 201, response.payload)
-        assert.equal(response.json().code, '0')
+        assert.equal(response.json().code, 201)
+        assert.equal(response.json().errorCode, null)
         assert.equal(response.json().msg, `已记录基金 001557 的${trade.type === 'buy' ? '申购' : '赎回'}交易`)
     }
     const rejected = await app.inject({
@@ -35,7 +36,8 @@ test('用独立内存账本从录入交易核对到资产详情', async () => {
         payload: { ...fund, ...trades[2], shares: 151 },
     })
     assert.equal(rejected.statusCode, 409, rejected.payload)
-    assert.equal(rejected.json().code, 'INSUFFICIENT_SHARES')
+    assert.equal(rejected.json().code, 409)
+    assert.equal(rejected.json().errorCode, 'INSUFFICIENT_SHARES')
     assert.equal(rejected.json().data, null)
     const ledger = await app.inject({ url: '/api/trades', headers })
     assert.equal(ledger.json().data.length, 3)
@@ -77,7 +79,8 @@ test('交易重试只入账一次，同一幂等键不能修改原交易', async
     assert.equal(retry.json().msg, '基金 001557 的申购交易已入账，已返回原记录')
     const conflict = await app.inject({ method: 'POST', url: '/api/trades', headers, payload: { ...payload, shares: 11 } })
     assert.equal(conflict.statusCode, 409)
-    assert.equal(conflict.json().code, 'IDEMPOTENCY_CONFLICT')
+    assert.equal(conflict.json().code, 409)
+    assert.equal(conflict.json().errorCode, 'IDEMPOTENCY_CONFLICT')
     const ledger = await app.inject({ url: '/api/trades', headers })
     assert.equal(ledger.json().data.length, 1)
 })

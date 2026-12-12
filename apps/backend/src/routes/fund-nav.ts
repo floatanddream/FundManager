@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { syncSingleConfirmedNav } from '../funds/confirmed-nav-sync.js'
 import { authenticateLedger, ledgerNotConfigured } from '../ledger/http.js'
-import { failure, responseSchema, success } from '../response.js'
+import { sendFailure, responseSchema, success } from '../response.js'
 
 interface FundNavParams {
     fundCode: string;    //基金代码(必填)
@@ -52,10 +52,10 @@ async function syncFundNav(request: FastifyRequest<{ Params: FundNavParams }>, r
     const store = request.server.ledgerStore
     const collectorUrl = process.env.FUND_NAV_COLLECTOR_URL?.trim()
     if (!store) {
-        return reply.code(503).send(ledgerNotConfigured())
+        return ledgerNotConfigured(reply)
     }
     if (!collectorUrl) {
-        return reply.code(503).send(failure('FUND_NAV_COLLECTOR_NOT_CONFIGURED', '后端尚未配置基金采集服务地址'))
+        return sendFailure(reply, 503, 'FUND_NAV_COLLECTOR_NOT_CONFIGURED', '后端尚未配置基金采集服务地址')
     }
 
     let synced
@@ -63,7 +63,7 @@ async function syncFundNav(request: FastifyRequest<{ Params: FundNavParams }>, r
         synced = await syncSingleConfirmedNav(store, collectorUrl, fundCode)
     } catch (error) {
         request.log.warn({ err: error, fundCode }, '确认净值同步失败')
-        return reply.code(502).send(failure('FUND_NAV_COLLECTOR_UNAVAILABLE', `暂时无法同步基金 ${fundCode} 的确认净值，请稍后重试`))
+        return sendFailure(reply, 502, 'FUND_NAV_COLLECTOR_UNAVAILABLE', `暂时无法同步基金 ${fundCode} 的确认净值，请稍后重试`)
     }
     if (!synced.quote) {
         return success({ fundCode, status: 'no_data', quote: null }, `暂未获取到基金 ${fundCode} 的确认净值`)
