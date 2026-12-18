@@ -1,26 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
 
-export interface ProfileDetails {
-    fullName: string    //基金全称(必填)
+import type { FundProfileDetails as ProfileDetails, FundProfileStatus as ProfileStatus } from '@fundmanager/contracts'
 
-    company: string | null    //管理人(必填，可为空)
-
-    managers: string[] | null    //基金经理名单(必填，可为空)
-
-    establishedOn: string | null    //成立日期(必填，可为空)
-
-    netAssetsYi: number | null    //净资产规模，亿元(必填，可为空)
-
-    reportDate: string | null    //规模报告日期(必填，可为空)
-
-    benchmark: string | null    //业绩比较基准原文(必填，可为空)
-}
-
-export interface ProfileStatus {
-    riskLabel: string | null    //天天基金风险标签(必填，可为空)
-
-    tradingStatus: string[] | null    //平台交易状态原文(必填，可为空)
-}
+export type { ProfileDetails, ProfileStatus }
 
 export interface FundProfile {
     details: ProfileDetails | null    //基础档案(必填，可为空)

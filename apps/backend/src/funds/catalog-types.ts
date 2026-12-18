@@ -54,6 +54,8 @@ export interface SyncState {
 
 /** 批量更新返回实际变更行数，长批次可在事务之间取消。 */
 export interface CatalogStore {
+    getFund(fundCode: string): CatalogFund | undefined
+
     search(query: FundListQuery, held: ReadonlySet<string>): FundListResponse
 
     filters(): FundFiltersResponse
@@ -67,6 +69,8 @@ export interface CatalogStore {
     replaceTagFunds(tagCode: string, fundCodes: string[]): number
 
     listTags(): FundTag[]
+
+    listFundTags(fundCode: string): FundTag[]
 
     getNames(): ReadonlyMap<string, string>
 

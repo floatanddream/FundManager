@@ -84,6 +84,23 @@ export function createProfileService(store: ReturnType<typeof createProfileStore
     }
 
     return {
+        getCached(code: string): FundProfile {
+            return store.get(code)
+        },
+
+        isRefreshing(code: string): boolean {
+            return pending.has('profile:' + code) || pending.has('profile/status:' + code)
+        },
+
+        // 仅首次缺少成立日期时等待档案，不依赖交易状态请求。
+        async getEstablishedOn(code: string): Promise<string | null> {
+            const current = store.get(code)
+            const base = process.env.FUND_NAV_COLLECTOR_URL?.trim()
+            if (current.details || !base || signal.aborted) return current.details?.establishedOn ?? null
+            await refresh(base, code, 'profile', current.profileUpdatedAt)
+            return store.get(code).details?.establishedOn ?? null
+        },
+
         async get(code: string): Promise<FundProfile> {
             if (!/^\d{6}$/.test(code)) throw new Error('基金代码须为六位数字')
             const current = store.get(code)

@@ -1,7 +1,7 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type { DatabaseSync } from 'node:sqlite'
 import { searchFunds } from './catalog-search.js'
-import type { CatalogStore, FundTag, MarketQuote, SyncState } from './catalog-types.js'
+import type { CatalogFund, CatalogStore, FundTag, MarketQuote, SyncState } from './catalog-types.js'
 
 const batchSize = 500
 
@@ -106,6 +106,14 @@ export function createCatalogStore(database: DatabaseSync): CatalogStore {
             return { types, industries: options('industry'), concepts: options('concept') }
         },
 
+        getFund(fundCode) {
+            return database.prepare(`
+                SELECT fund_code AS fundCode, fund_name AS fundName, fund_type AS fundType,
+                    pinyin, pinyin_abbr AS pinyinAbbr
+                FROM funds WHERE fund_code = ?
+            `).get(fundCode) as CatalogFund | undefined
+        },
+
         async upsertFunds(items, signal) {
             return processBatches(items, signal, (batch) => withTransaction(database, () => {
                 let changed = 0
@@ -195,6 +203,16 @@ export function createCatalogStore(database: DatabaseSync): CatalogStore {
                 SELECT tag_code AS tagCode, tag_name AS tagName, category
                 FROM fund_tags ORDER BY category, tag_name, tag_code
             `).all() as unknown as FundTag[]
+        },
+
+        listFundTags(fundCode) {
+            return database.prepare(`
+                SELECT t.tag_code AS tagCode, t.tag_name AS tagName, t.category
+                FROM fund_tags t
+                JOIN fund_tag_relations r ON r.tag_code = t.tag_code
+                WHERE r.fund_code = ?
+                ORDER BY t.category, t.tag_name, t.tag_code
+            `).all(fundCode) as unknown as FundTag[]
         },
 
         getNames() {
