@@ -16,6 +16,9 @@ const LedgerPage = lazy(() => import('@/pages/LedgerPage')
 const FundsPage = lazy(() => import('@/pages/funds/FundsPage')
     .then((module) => ({ default: module.FundsPage })))
 
+const FundDetailPage = lazy(() => import('@/pages/funds/detail/FundDetailPage')
+    .then((module) => ({ default: module.FundDetailPage })))
+
 const PositionPage = lazy(() => import('@/pages/position/PositionPage')
     .then((module) => ({ default: module.PositionPage })))
 
@@ -40,7 +43,7 @@ export default function App() {
     async function connect(token: string) {
         const next = { id: crypto.randomUUID(), token }
         await prepareLedger(next, client)
-        if (route.page !== 'funds') navigate({ page: 'assets' })
+        if (route.page !== 'funds' && route.page !== 'fundDetail') navigate({ page: 'assets' })
         setSession(next)
     }
 
@@ -51,6 +54,7 @@ export default function App() {
 
 function ConnectedLedger({ session, route }: { session: LedgerSession; route: Route }) {
     const fundQueries = { queryKey: ['ledger', session.id, 'funds'] }
+    const marketPage = route.page === 'funds' || route.page === 'fundDetail'
     const fetchingFunds = useIsFetching(fundQueries)
     // 首次进入账本才加载表单，之后保持挂载以保留未提交的草稿。
     const [visitedLedger, setVisitedLedger] = useState(route.page === 'ledger')
@@ -83,10 +87,10 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
         <AppLayout
             route={route}
             currentPosition={currentPosition}
-            refreshing={route.page === 'funds' ? fetchingFunds > 0 : refreshing}
+            refreshing={marketPage ? fetchingFunds > 0 : refreshing}
             submitting={tradeMutation.isPending || orderActions.orderSubmitting}
-            error={route.page === 'funds' ? undefined : error}
-            refreshData={() => void (route.page === 'funds' ? client.invalidateQueries(fundQueries) : refresh())}
+            error={marketPage ? undefined : error}
+            refreshData={() => void (marketPage ? client.invalidateQueries(fundQueries) : refresh())}
             onDisconnect={disconnect}
         >
             {route.page === 'assets'
@@ -95,6 +99,11 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
             {route.page === 'funds' && (
                 <Suspense fallback={<div className="loading-state" role="status">正在加载基金查询…</div>}>
                     <FundsPage session={session} />
+                </Suspense>
+            )}
+            {route.page === 'fundDetail' && (
+                <Suspense fallback={<div className="loading-state" role="status">正在加载基金详情…</div>}>
+                    <FundDetailPage key={route.fundCode} session={session} fundCode={route.fundCode} />
                 </Suspense>
             )}
             {visitedLedger && (

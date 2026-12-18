@@ -32,9 +32,12 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
 
     children: ReactNode
 }) {
-    const activeLabel = navigation.find((entry) => entry.page === route.page)?.label ?? '资产详情'
-    const fromFunds = window.history.state?.fromFunds === true
-    const source = route.page === 'funds' ? '基金目录' : '账本数据'
+    const detail = route.page === 'fundDetail'
+    const activeLabel = detail ? '基金详情' : navigation.find((entry) => entry.page === route.page)?.label ?? '资产详情'
+    const origin = window.history.state?.originPage
+    const backLabel = detail ? (origin === 'position' ? '资产详情' : '基金查询')
+        : (origin === 'fundDetail' ? '基金详情' : '我的资产')
+    const source = route.page === 'funds' || detail ? '基金目录' : '账本数据'
     return (
         <div className="app-shell">
             <Sidebar className="sidebar">
@@ -74,10 +77,10 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
             <main className="main-area">
                 <header className="topbar">
                     <div className="page-heading">
-                        {route.page === 'position' ? (
+                        {route.page === 'position' || detail ? (
                             <IconButton
-                                aria-label={fromFunds ? '返回基金查询' : '返回我的资产'}
-                                onClick={() => fromFunds ? window.history.back() : navigate({ page: 'assets' })}
+                                aria-label={'返回' + backLabel}
+                                onClick={() => origin ? window.history.back() : navigate({ page: detail ? 'funds' : 'assets' })}
                             >
                                 <ArrowLeft aria-hidden="true" />
                             </IconButton>
@@ -86,7 +89,7 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                             <h1>{activeLabel}</h1>
                             <p>{route.page === 'position' && currentPosition
                                 ? `${displayedFundName(currentPosition)} · ${currentPosition.fundCode}`
-                                : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
+                                : detail ? route.fundCode : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
                         </div>
                     </div>
                     <div className="topbar-actions">

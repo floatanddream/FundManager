@@ -1,6 +1,6 @@
 import type { FundListItem, FundListQuery } from '@fundmanager/contracts'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
-import { openHeldFund } from '@/app/fund-search'
+import { openFundDetail } from '@/app/fund-search'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -50,12 +50,10 @@ export function FundTable({ items, query, update }: TableProps) {
                     return (
                         <TableRow key={fund.fundCode}>
                             <TableCell className="w-[40%] py-3 whitespace-normal">
-                                {fund.isHeld ? (
-                                    <Button variant="link" className="h-auto p-0 text-left whitespace-normal"
-                                        onClick={() => openHeldFund(fund.fundCode)}>
-                                        {fund.fundName}
-                                    </Button>
-                                ) : <span className="font-medium">{fund.fundName}</span>}
+                                <Button variant="link" className="h-auto p-0 text-left whitespace-normal"
+                                    onClick={() => openFundDetail(fund.fundCode)}>
+                                    {fund.fundName}
+                                </Button>
                                 <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                     {fund.fundCode}
                                     {fund.isHeld && <Badge variant="secondary" className="text-primary">持有</Badge>}

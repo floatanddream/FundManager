@@ -11,7 +11,7 @@ import { beijingToday, formatMoney, formatProfit, profitClass, unitPrice } from 
 import { useIntradayHistory } from '@/queries/ledger'
 import type { LedgerSession } from '@/stores/session'
 
-const Chart = lazy(() => import('./ProfitTrendChart'))
+const Chart = lazy(() => import('@/components/fund/ProfitTrendChart'))
 const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** 日期由服务端默认选择，手动回看时只展示该日实际采集的记录。 */

@@ -6,13 +6,13 @@ import { lazy, Suspense, useState } from 'react'
 import type { ProfitTrendQuery, TrendPeriod } from '@fundmanager/contracts'
 import type { LedgerSession } from '@/stores/session'
 import { useProfitTrend } from '@/queries/ledger'
-import { TrendControls } from './TrendControls'
+import { TrendControls } from '@/components/fund/TrendControls'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { EmptyState } from '@/components/EmptyState'
 import { formatDate, formatProfit, profitClass } from '@/lib/format'
 
-const ProfitTrendChart = lazy(() => import('./ProfitTrendChart'))
+const ProfitTrendChart = lazy(() => import('@/components/fund/ProfitTrendChart'))
 const clock = new Intl.DateTimeFormat('zh-CN', {
     timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })

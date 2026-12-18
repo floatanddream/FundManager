@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 export type Route =
     | { page: 'assets' }
     | { page: 'funds' }
+    | { page: 'fundDetail'; fundCode: string }
     | { page: 'ledger' }
     | { page: 'position'; fundCode: string }
 
@@ -24,6 +25,7 @@ export function useRouteHash() {
 export function useRoute(): Route {
     const route = useRouteHash().slice(1).split('?')[0]
     if (route === '/funds') return { page: 'funds' }
+    if (/^\/funds\/\d{6}$/.test(route)) return { page: 'fundDetail', fundCode: route.slice(-6) }
     if (route.startsWith('/position/')) {
         return { page: 'position', fundCode: decodeURIComponent(route.slice('/position/'.length)) }
     }
@@ -32,6 +34,10 @@ export function useRoute(): Route {
 
 /** 将页面和基金代码写入 hash，使前进和后退可以恢复页面。 */
 export function navigate(route: Route) {
+    if (route.page === 'fundDetail') {
+        window.location.hash = '/funds/' + route.fundCode
+        return
+    }
     const path = route.page === 'position'
         ? `/position/${encodeURIComponent(route.fundCode)}`
         : `/${route.page}`

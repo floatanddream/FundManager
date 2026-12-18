@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, SearchX } from 'lucide-react'
 import type { FundListQuery } from '@fundmanager/contracts'
 import { useFundSearch } from '@/app/fund-search'
@@ -19,6 +20,13 @@ export function FundsPage({ session }: { session: LedgerSession }) {
     const list = useFundList(session, query)
     const total = list.data?.total ?? 0
     const pages = Math.ceil(total / query.pageSize)
+    useLayoutEffect(() => {
+        const top = window.history.state?.listScroll
+        if (list.data && typeof top === 'number') {
+            window.scrollTo(0, top)
+            window.history.replaceState({ ...window.history.state, listScroll: undefined }, '')
+        }
+    }, [list.data])
     return (
         <Card className="min-w-0 gap-5 p-3 sm:p-6">
             <FundFilters query={query} options={filters.data} update={update}

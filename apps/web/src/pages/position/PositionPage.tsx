@@ -23,7 +23,9 @@ import { TradeOrders, type ConfirmOrder, type CreateOrder, type UpdateOrder } fr
 import { TradeActions } from '@/components/TradeActions'
 import { ReconciliationDialog } from '@/pages/position/ReconciliationDialog'
 import { PositionProfitTrend } from './PositionProfitTrend'
-import { FundPerformance } from './FundPerformance'
+import { FundPerformance } from '@/components/fund/FundPerformance'
+import { openFundDetail } from '@/app/fund-search'
+import { FileChartColumn } from 'lucide-react'
 import { IntradayHistory } from './IntradayHistory'
 import { PositionProfitHistory } from '@/pages/position/PositionProfitHistory'
 import { LedgerFilters } from '@/components/LedgerFilters'
@@ -122,6 +124,9 @@ export function PositionPage({
                             onRecordTrade={onRecordTrade}
                             submitting={submitting}
                         />
+                        <Button variant="outline" onClick={() => openFundDetail(activePosition.fundCode)}>
+                            <FileChartColumn aria-hidden />基金详情
+                        </Button>
                         <Button onClick={onOpenLedger}><BookOpenText aria-hidden="true" />查看交易账本</Button>
                         <ReconciliationDialog fundCode={activePosition.fundCode} />
                     </div>

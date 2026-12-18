@@ -159,7 +159,7 @@ export function useProfitTrend(session: LedgerSession, fundCode: string, query: 
 /** 基金历史按区间和粒度缓存，避免切换指标时重新采集。 */
 export function useFundPerformance(session: LedgerSession, fundCode: string, query: FundPerformanceQuery) {
     return useQuery({
-        queryKey: ['ledger', session.id, 'fund-performance', fundCode, query],
+        queryKey: ['ledger', session.id, 'funds', fundCode, 'performance', query],
         queryFn: ({ signal }) => getFundPerformance(session.token, fundCode, query, signal),
         staleTime: 5 * 60_000,
     })
