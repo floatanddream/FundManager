@@ -45,4 +45,3 @@ function calculatePeriodReturn(
     if (baselineIndex < 0 || baselineIndex === points.length - 1) return null
     return calculateFundPerformanceChange(points.slice(baselineIndex + 1))
 }
-

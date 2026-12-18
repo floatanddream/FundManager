@@ -103,4 +103,3 @@ function Metric({ label, value, valueClass = '' }: { label: string; value: strin
     return <div className="min-w-0"><span className="text-xs text-muted-foreground">{label}</span>
         <strong className={`mt-1 block truncate text-lg tabular-nums ${valueClass}`}>{value}</strong></div>
 }
-
