@@ -35,6 +35,8 @@ python -m venv .venv
 | `GET /v1/funds/{code}/confirmed-nav` | — | `{ quote: { fundCode, navDate, nav } }`，无可用净值时 `quote: null` | 上游异常 502 |
 | `GET /v1/funds/{code}/nav-history` | `startDate`、`endDate`（必填，含当天） | `{ navs: [{ fundCode, navDate, nav }] }`，按日期升序，区间无数据返回空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/performance` | — | `{ points: [{ date, nav, cumulativeNav, changePercent }] }`，百分数按百分点给出，缺字段为 `null` | 上游异常 502 |
+| `GET /v1/funds/{code}/profile` | — | 基金全称、管理人、经理名单、成立日期、净资产规模（亿元）、规模报告日及基准原文 | 代码不匹配或缺全称返回 422 |
+| `GET /v1/funds/{code}/profile/status` | — | 天天基金风险标签和交易状态列表，缺失字段为 null | 两项均缺失返回 422 |
 | `GET /v1/funds/{code}/portfolio` | — | `{ allocations, reports }`，资产配置及按报告期归类的申万二级持股；持仓暂不可用时返回 `retryHoldings: true` | 资产配置请求失败 502 |
 | `GET /v1/funds/{code}/industries` | — | `{ reportDate, industries: [{ name, weight }] }`，只保留最新报告期；暂无披露时 `reportDate: null` + 空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/intraday-estimate` | — | `{ estimate: { fundCode, tradeDate, estimatedAt, nav, changePercent } }`，无估值时 `estimate: null` | 上游异常 502 |

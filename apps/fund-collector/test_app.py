@@ -273,6 +273,31 @@ class FundIndustryRouteTest(unittest.TestCase):
         self.assertEqual(failed.status_code, 502)
 
 
+class FundProfileRouteTest(unittest.TestCase):
+    @patch("fund_profile.requests.get")
+    def test_profile_keeps_managers_and_dated_asset_size(self, get):
+        get.return_value.content = """
+            <table><tr><th>基金代码</th><td>000198（前端）</td><th>基金全称</th><td>天弘余额宝货币市场基金</td></tr>
+            <tr><th>基金经理人</th><td><a>刘莹</a>、<a>王昌俊</a>、<a>田瑶</a></td></tr>
+            <tr><th>净资产规模</th><td>6,451.36亿元（截止至：2026年09月30日）</td></tr></table>
+        """.encode()
+        result = app.test_client().get("/v1/funds/000198/profile").get_json()
+        self.assertEqual(result["managers"], ["刘莹", "王昌俊", "田瑶"])
+        self.assertEqual(result["netAssetsYi"], 6451.36)
+        self.assertEqual(result["reportDate"], "2026-09-30")
+
+    @patch("fund_profile.requests.get")
+    def test_etf_has_exchange_status_without_inferred_risk(self, get):
+        get.return_value.content = """
+            <title>沪深300ETF华泰柏瑞(510300)</title>
+            <div><span>交易状态：</span><span class="staticCell">场内交易</span><span class="staticCell"></span></div>
+            <a>基金产品风险等级公告</a>
+        """.encode()
+        result = app.test_client().get("/v1/funds/510300/profile/status").get_json()
+        self.assertEqual(result["tradingStatus"], ["场内交易"])
+        self.assertIsNone(result["riskLabel"])
+
+
 class MarketCatalogRouteTest(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()

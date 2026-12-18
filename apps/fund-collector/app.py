@@ -15,6 +15,7 @@ from catalog import (
     collect_tag_funds,
 )
 from portfolio import collect_portfolio
+from fund_profile import collect_profile, collect_profile_status
 
 
 app = Flask(__name__)
@@ -374,6 +375,16 @@ def _market_response(collector, *args):
     except Exception:
         app.logger.exception("读取市场数据失败")
         return jsonify(message="市场数据暂时无法获取"), 502
+
+
+@app.get("/v1/funds/<fund_code>/profile")
+@app.get("/v1/funds/<fund_code>/profile/status")
+def fund_profile(fund_code: str):
+    """按基金代码分别读取基础档案或平台风险与交易状态。"""
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码须为六位数字"), 400
+    collector = collect_profile_status if request.path.endswith("/status") else collect_profile
+    return _market_response(collector, fund_code)
 
 
 @app.get("/v1/market/funds")
