@@ -3,7 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { calculateFundPerformanceChange, fetchFundPerformance, toLocalFundPerformance } from '../funds/performance.js'
 import { getBeijingDate } from '../funds/trading-calendar.js'
 import { authenticateLedger } from '../ledger/http.js'
-import { resolveTrendRange, sampleByInterval } from '../ledger/profit-trend.js'
+import { getRangeStart, resolveTrendRange, sampleByInterval } from '../ledger/profit-trend.js'
 import { sendFailure, responseSchema, success } from '../response.js'
 
 interface FundPerformanceRequest {
@@ -88,7 +88,11 @@ async function getFundPerformance(request: FastifyRequest<FundPerformanceRequest
         history = toLocalFundPerformance(request.server.ledgerStore!.getNavHistory(fundCode, '0001-01-01'))
     }
 
-    const dailyPoints = history.filter((point) => point.date >= range.start && point.date <= range.end)
+    // 休市日或当日净值尚未发布时，预设区间与阶段表现使用同一个截止日。
+    const latest = history.findLast((point) => point.date <= today)?.date
+    const start = latest && source === 'collector' && request.query.period !== 'custom'
+        ? getRangeStart(request.query.period, latest) : range.start
+    const dailyPoints = history.filter((point) => point.date >= start && point.date <= range.end)
     const data: FundPerformanceResponse = {
         fundCode,
         source,
