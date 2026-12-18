@@ -6,6 +6,8 @@ import { createSqliteLedgerStore } from '../ledger/sqlite-store.js'
 import type { LedgerStore } from '../ledger/store.js'
 import { createCatalogStore } from '../funds/catalog-store.js'
 import type { CatalogStore } from '../funds/catalog-types.js'
+import { createProfileService } from '../funds/fund-profile.js'
+import { createProfileStore } from '../funds/fund-profile-store.js'
 
 const migrationNames = [
     '001_initial.sql',
@@ -15,7 +17,8 @@ const migrationNames = [
     '005_trade_revisions.sql',
     '006_fund_industry_allocations.sql',
     '007_portfolio.sql',
-    '008_fund_catalog.sql'
+    '008_fund_catalog.sql',
+    '009_fund_profiles.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -25,6 +28,7 @@ export default fp(async (fastify) => {
     if (!databasePath) {
         fastify.decorate('ledgerStore', null)
         fastify.decorate('catalogStore', null)
+        fastify.decorate('fundProfiles', null)
         return
     }
 
@@ -59,8 +63,14 @@ export default fp(async (fastify) => {
     }
 
     fastify.decorate('ledgerStore', createSqliteLedgerStore(database))
-    fastify.decorate('catalogStore', createCatalogStore(database))
-    fastify.addHook('onClose', async () => database.close())
+    const catalog = createCatalogStore(database)
+    const profiles = createProfileService(createProfileStore(database), catalog, fastify.log)
+    fastify.decorate('catalogStore', catalog)
+    fastify.decorate('fundProfiles', profiles)
+    fastify.addHook('onClose', async () => {
+        await profiles.close()
+        database.close()
+    })
 })
 
 // 从项目根目录或编译后的插件目录定位迁移文件。
@@ -89,5 +99,7 @@ declare module 'fastify' {
         ledgerStore: LedgerStore | null;    //账本存储实例，未配置时为空(必填，可为空)
 
         catalogStore: CatalogStore | null;    //公共基金目录存储实例，未配置时为空(必填，可为空)
+
+        fundProfiles: ReturnType<typeof createProfileService> | null;    //按需加载公共基金档案(必填，可为空)
     }
 }
