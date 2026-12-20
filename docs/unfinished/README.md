@@ -9,7 +9,7 @@
 | [1. 本机记账验收](01-local-ledger.md) | 已完成 |
 | [2. 基金数据接入](02-fund-data.md) | 已完成 |
 | [3. 补齐账本与资产页](03-ledger-and-assets.md) | 已完成 |
-| [4. 基金查询与基金详情](04-fund-details.md) | 进行中，4.1 基金查询和 4.2 基金详情已验收通过 |
+| [4. 基金查询与基金详情](04-fund-details.md) | 进行中，4.1 至 4.3 已验收通过。东方财富全历史实采待复验 |
 | [5. 持仓分析与预警](05-analysis-and-alerts.md) | 待开始 |
 | [6. 发布与手机 App](06-release-and-mobile.md) | 待开始 |
 
