@@ -55,7 +55,7 @@ export async function runMarketSyncCycle(options: CycleOptions): Promise<TaskRes
         const previous = store.getState(taskKey)
         const retryDue = previous?.nextRetryAt && Date.parse(previous.nextRetryAt) <= now.getTime()
         // 采集器升级后，首次同步曾返回 404 的目录仍需补齐，已有退避计划的任务继续按时重试。
-        const needsBootstrap = options.startup && (taskKey === 'funds' || taskKey === 'tags')
+        const needsBootstrap = options.startup && (taskKey === 'funds' || taskKey === 'tags' || taskKey === 'etfs')
             && !previous?.lastSuccessAt && !previous?.nextRetryAt
         const scheduled = scheduledAt && (!previous || Date.parse(previous.lastAttemptAt) < scheduledAt.getTime())
         if (previous && !needsBootstrap && !retryDue && !scheduled) return
@@ -68,6 +68,7 @@ export async function runMarketSyncCycle(options: CycleOptions): Promise<TaskRes
 
     const quoteTime = await latestQuoteSlot(collectorUrl, now, signal)
     await runWithConcurrency(['quotes:open', 'quotes:exchange', 'quotes:ranking'], 2, (key) => attempt(key, quoteTime))
+    await attempt('etfs', daily('18:30'))
     if (signal.aborted || !store.getState('tags')?.lastSuccessAt) return results
 
     const tagTime = daily('07:00')

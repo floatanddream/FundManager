@@ -52,8 +52,18 @@ export interface SyncState {
     lastError: string | null    //最近失败原因(必填，可为空)
 }
 
+export interface EtfListing {
+    fundCode: string    //交易所公布的六位代码(必填)
+
+    market: 'SH' | 'SZ'    //上市市场(必填)
+}
+
 /** 批量更新返回实际变更行数，长批次可在事务之间取消。 */
 export interface CatalogStore {
+    replaceEtfs(items: EtfListing[]): number
+
+    getEtfMarket(code: string): EtfListing['market'] | null
+
     getFund(fundCode: string): CatalogFund | undefined
 
     search(query: FundListQuery, held: ReadonlySet<string>): FundListResponse

@@ -17,8 +17,12 @@ const tagList = {
 }
 const dataSchema = {
     type: 'object',
-    required: ['basic', 'quote', 'profile', 'status', 'tags', 'holding', 'refreshing', 'profileUpdatedAt', 'statusUpdatedAt'],
+    required: [
+        'basic', 'quote', 'profile', 'status', 'tags', 'holding', 'refreshing', 'profileUpdatedAt', 'statusUpdatedAt', 'isEtf', 'market'
+    ],
     properties: {
+        isEtf: { type: ['boolean', 'null'] },
+        market: nullableText,
         basic: {
             type: 'object', required: ['fundCode', 'fundName', 'fundType'],
             properties: { fundCode: { type: 'string' }, fundName: { type: 'string' }, fundType: nullableText }
@@ -69,7 +73,10 @@ async function getFundDetail(request: FastifyRequest<{ Params: FundParams }>, re
     const tags = catalogStore.listFundTags(fundCode)
     const trades = ledgerStore.getFundData(request.ledgerUserId, fundCode).trades.filter((trade) => !trade.voided)
     const shares = trades.length ? calculatePosition(trades, null).shares : 0
+    const market = catalogStore.getEtfMarket(fundCode)
     const data: FundDetailResponse = {
+        market,
+        isEtf: market ? true : catalogStore.getState('etfs')?.lastSuccessAt ? false : null,
         basic: { fundCode, fundName: fund.fundName, fundType: fund.fundType ?? '未分类' },
         quote: quote ? {
             nav: quote.nav,

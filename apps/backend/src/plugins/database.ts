@@ -8,6 +8,8 @@ import { createCatalogStore } from '../funds/catalog-store.js'
 import type { CatalogStore } from '../funds/catalog-types.js'
 import { createProfileService } from '../funds/fund-profile.js'
 import { createProfileStore } from '../funds/fund-profile-store.js'
+import { createHistoryStore } from '../funds/history-store.js'
+import { createHistoryService } from '../funds/history.js'
 
 const migrationNames = [
     '001_initial.sql',
@@ -18,7 +20,8 @@ const migrationNames = [
     '006_fund_industry_allocations.sql',
     '007_portfolio.sql',
     '008_fund_catalog.sql',
-    '009_fund_profiles.sql'
+    '009_fund_profiles.sql',
+    '010_fund_history.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -29,6 +32,7 @@ export default fp(async (fastify) => {
         fastify.decorate('ledgerStore', null)
         fastify.decorate('catalogStore', null)
         fastify.decorate('fundProfiles', null)
+        fastify.decorate('fundHistory', null)
         return
     }
 
@@ -67,8 +71,10 @@ export default fp(async (fastify) => {
     const profiles = createProfileService(createProfileStore(database), catalog, fastify.log)
     fastify.decorate('catalogStore', catalog)
     fastify.decorate('fundProfiles', profiles)
+    const history = createHistoryService(createHistoryStore(database), catalog, fastify.log)
+    fastify.decorate('fundHistory', history)
     fastify.addHook('onClose', async () => {
-        await profiles.close()
+        await Promise.all([profiles.close(), history.close()])
         database.close()
     })
 })
@@ -101,5 +107,7 @@ declare module 'fastify' {
         catalogStore: CatalogStore | null;    //公共基金目录存储实例，未配置时为空(必填，可为空)
 
         fundProfiles: ReturnType<typeof createProfileService> | null;    //按需加载公共基金档案(必填，可为空)
+
+        fundHistory: ReturnType<typeof createHistoryService> | null;    //公开公告与场内日线(必填，可为空)
     }
 }

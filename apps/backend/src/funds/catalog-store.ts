@@ -240,6 +240,29 @@ export function createCatalogStore(database: DatabaseSync): CatalogStore {
             `).all(tagCode) as Array<{ fund_code: string }>).map((row) => row.fund_code)
         },
 
+        replaceEtfs(items) {
+            return withTransaction(database, () => {
+                const existing = database.prepare('SELECT fund_code FROM fund_etfs').all()
+                const codes = new Set(items.map((item) => item.fundCode))
+                const remove = database.prepare('DELETE FROM fund_etfs WHERE fund_code = ?')
+                const save = database.prepare(`
+                    INSERT INTO fund_etfs (fund_code, market) VALUES (?, ?)
+                    ON CONFLICT(fund_code) DO UPDATE SET market = excluded.market WHERE market != excluded.market
+                `)
+                let changes = 0
+                for (const row of existing) {
+                    if (!codes.has(String(row.fund_code))) changes += Number(remove.run(row.fund_code).changes)
+                }
+                for (const item of items) changes += Number(save.run(item.fundCode, item.market).changes)
+                return changes
+            })
+        },
+
+        getEtfMarket(code) {
+            const row = database.prepare('SELECT market FROM fund_etfs WHERE fund_code = ?').get(code)
+            return row?.market === 'SH' || row?.market === 'SZ' ? row.market : null
+        },
+
         getState(taskKey) {
             return database.prepare(`
                 SELECT task_key AS taskKey, last_success_at AS lastSuccessAt,

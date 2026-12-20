@@ -1,5 +1,6 @@
 import type { FundListItem, FundFiltersResponse } from './funds.js'
 import type { FundPeriod } from './profit-trend.js'
+import type { EtfMarket } from './fund-history.js'
 
 export interface FundProfileDetails {
     fullName: string    //基金全称(必填)
@@ -24,6 +25,10 @@ export interface FundProfileStatus {
 }
 
 export interface FundDetailResponse {
+    isEtf: boolean | null    //交易所名单从未成功同步时身份未知(必填，可为空)
+
+    market: EtfMarket | null    //上市市场(必填，可为空)
+
     basic: Pick<FundListItem, 'fundCode' | 'fundName' | 'fundType'>    //本地目录(必填)
 
     quote: (Pick<FundListItem, 'nav' | 'navDate' | 'dailyChangePercent'> & { cumulativeNav: number | null }) | null    //行情(必填，可为空)

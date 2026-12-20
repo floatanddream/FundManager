@@ -1,4 +1,4 @@
-import { collectFunds, collectQuotes, collectTagFunds, collectTags } from './catalog-collector.js'
+import { collectEtfs, collectFunds, collectQuotes, collectTagFunds, collectTags } from './catalog-collector.js'
 import type { CatalogStore } from './catalog-types.js'
 
 /**
@@ -14,6 +14,11 @@ export async function syncMarketTask(
     taskKey: string, store: CatalogStore, collectorUrl: string, signal: AbortSignal
 ): Promise<number> {
     signal.throwIfAborted()
+    if (taskKey === 'etfs') {
+        const items = await collectEtfs(collectorUrl, signal)
+        signal.throwIfAborted()
+        return store.replaceEtfs(items)
+    }
     if (taskKey === 'funds') {
         const funds = await collectFunds(collectorUrl, signal)
         return store.upsertFunds(funds, signal)

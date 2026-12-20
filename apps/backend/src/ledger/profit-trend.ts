@@ -92,8 +92,8 @@ export function sampleByInterval<T extends { date: string }>(rows: T[], interval
     return [...groups.values()]
 }
 
-// 周区间以周一作为起点。
-function getGroupKey(date: string, interval: Exclude<ProfitTrendQuery['interval'], 'day'>): string {
+/** 净值取点与成交日线聚合共用自然周期，周区间以周一作为起点。 */
+export function getGroupKey(date: string, interval: Exclude<ProfitTrendQuery['interval'], 'day'>): string {
     if (interval === 'month') return date.slice(0, 7)
     if (interval === 'year') return date.slice(0, 4)
 

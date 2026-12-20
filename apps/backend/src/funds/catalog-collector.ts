@@ -1,4 +1,4 @@
-import type { CatalogFund, FundTag, MarketQuote } from './catalog-types.js'
+import type { CatalogFund, EtfListing, FundTag, MarketQuote } from './catalog-types.js'
 import { getBeijingDate, isCalendarDate } from './trading-calendar.js'
 
 const fundCodePattern = /^\d{6}$/
@@ -49,7 +49,7 @@ function isNumber(value: unknown): value is number {
 }
 
 // 先校验整个来源，再交给存储层分批写入，避免格式变化时只覆盖目录的一部分。
-async function collectItems<T extends CatalogFund | FundTag | MarketQuote>(
+async function collectItems<T extends CatalogFund | FundTag | MarketQuote | EtfListing>(
     baseUrl: string, path: string, signal: AbortSignal, parse: (row: Record<string, unknown>) => T | undefined
 ): Promise<T[]> {
     const { items } = await request(baseUrl, path, signal)
@@ -63,6 +63,19 @@ async function collectItems<T extends CatalogFund | FundTag | MarketQuote>(
         seen.add(key)
         return item
     })
+}
+
+/** 两市名单必须同时有效，避免单个交易所缺失时移除已知 ETF。 */
+export async function collectEtfs(baseUrl: string, signal: AbortSignal): Promise<EtfListing[]> {
+    const items = await collectItems<EtfListing>(baseUrl, 'etfs', signal, ({ fundCode, market }) => {
+        if (isText(fundCode) && fundCodePattern.test(fundCode) && (market === 'SH' || market === 'SZ')) {
+            return { fundCode, market }
+        }
+    })
+    if (!items.some((item) => item.market === 'SH') || !items.some((item) => item.market === 'SZ')) {
+        throw new CollectorError('ETF 名单缺少交易所数据')
+    }
+    return items
 }
 
 /** 基金代码始终按字符串传递，缺失的类型与拼音保持为空。 */
