@@ -4,6 +4,7 @@ import type { FundPerformanceQuery } from '@fundmanager/contracts'
 import { openFundTag, openHeldFund } from '@/app/fund-search'
 import { FundHistoryPanel } from './FundHistoryPanel'
 import { FundMarketChart } from './FundMarketChart'
+import { FundDisclosure } from './FundDisclosure'
 import { FundDca } from './FundDca'
 import { FundTradeDialog, type FundTradeActions } from './FundTradeDialog'
 import { ErrorNotice } from '@/components/ErrorNotice'
@@ -100,6 +101,8 @@ export function FundDetailPage({ session, fundCode, ...actions }: FundTradeActio
 
             {!isMoneyFund && <FundMarketChart session={session} fundCode={fundCode} isEtf={data.isEtf}
                 selection={selection} onChange={setSelection} />}
+
+            <FundDisclosure session={session} fundCode={fundCode} />
 
             <FundHistoryPanel session={session} fundCode={fundCode} isMoneyFund={isMoneyFund} />
 
