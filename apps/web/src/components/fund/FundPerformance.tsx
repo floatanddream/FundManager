@@ -2,7 +2,7 @@ import { Alert } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDown, Flag } from 'lucide-react'
+import { ChevronDown, Flag, ArrowLeftRight } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import type { FundPerformanceQuery, FundNavPoint } from '@fundmanager/contracts'
 import { fundPeriods } from '@/lib/fund-periods'
@@ -14,6 +14,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { formatDate, formatProfit, profitClass, unitPrice } from '@/lib/format'
 import { useFundPerformance } from '@/queries/ledger'
 import { useFundEvents } from '@/queries/fund-history'
+import { useFundTradeMarkers } from '@/queries/trade-markers'
 import type { LedgerSession } from '@/stores/session'
 import { TrendControls } from './TrendControls'
 
@@ -32,7 +33,9 @@ export function FundPerformance({ session, fundCode, selection, onChange }: {
     const [localQuery, setLocalQuery] = useState<FundPerformanceQuery>({ period: '1m', interval: 'day' })
     const query = selection ?? localQuery
     const [showEvents, setShowEvents] = useState(true)
+    const [showTrades, setShowTrades] = useState(true)
     const events = useFundEvents(session, fundCode, !!selection && showEvents)
+    const trades = useFundTradeMarkers(session, fundCode, !!selection)
     const [metric, setMetric] = useState<'nav' | 'cumulativeNav'>('nav')
     const { data, error, isPending, refetch } = useFundPerformance(session, fundCode, query)
     const points = data?.points ?? []
@@ -76,7 +79,14 @@ export function FundPerformance({ session, fundCode, selection, onChange }: {
                             <Flag aria-hidden />分红与折算
                         </Button>
                     )}
+                    {selection && !!trades.data?.length && (
+                        <Button size="sm" variant={showTrades ? 'secondary' : 'ghost'} aria-pressed={showTrades}
+                            onClick={() => setShowTrades(!showTrades)}>
+                            <ArrowLeftRight aria-hidden />我的交易
+                        </Button>
+                    )}
                 </div>
+                {selection && trades.error && <ErrorNotice message="交易标记读取失败" onRetry={() => void trades.refetch()} />}
                 {selection && showEvents && (events.error || events.data?.status === 'unavailable') &&
                     <ErrorNotice message="暂时无法加载分红与折算标记" onRetry={() => void events.refetch()} />}
                 {selection && showEvents && events.data?.status === 'stale' &&
@@ -93,7 +103,8 @@ export function FundPerformance({ session, fundCode, selection, onChange }: {
                 ) : (
                     <Suspense fallback={<p>正在加载图表…</p>}>
                         <Chart points={points} interval={query.interval} metric={metric}
-                            events={selection && showEvents ? events.data : undefined} eventRange={query} />
+                            events={selection && showEvents ? events.data : undefined} eventRange={query}
+                            trades={selection && showTrades ? trades.data : undefined} />
                     </Suspense>
                 )}
                 {!selection && points.length > 0 && <NavTable key={JSON.stringify(query)} points={points} />}

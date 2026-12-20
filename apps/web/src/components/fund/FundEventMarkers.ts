@@ -47,8 +47,8 @@ export function buildFundEventMarkers(
     return [...markers.values()].sort((a, b) => a.value[0] - b.value[0])
 }
 
-// 首个周、月或年可能只包含部分日期，按走势接口的截止日排除区间之前的事件。
-function firstDate(period: FundPeriod | undefined, lastDate: string) {
+/** 首个周期可能只有部分日期，按走势接口的截止日排除区间之前的事件。 */
+export function firstDate(period: FundPeriod | undefined, lastDate: string) {
     if (!period || period === 'all' || period === 'custom') return ''
     const cursor = new Date(lastDate)
     if (period === '1w') cursor.setUTCDate(cursor.getUTCDate() - 6)
@@ -61,7 +61,8 @@ function firstDate(period: FundPeriod | undefined, lastDate: string) {
     return cursor.toISOString().slice(0, 10)
 }
 
-function periodKey(date: string, interval: TrendInterval): string {
+/** 周一作为自然周起点，让交易和公告映射到相同的周期末点。 */
+export function periodKey(date: string, interval: TrendInterval): string {
     if (interval === 'year') return date.slice(0, 4)
     if (interval === 'month') return date.slice(0, 7)
     if (interval === 'week') {

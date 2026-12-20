@@ -7,10 +7,12 @@ import {
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type {
-    FundEventsResponse, FundNavPoint, FundPerformanceQuery, IntradayHistoryPoint, ProfitTrendPoint, TrendInterval
+    FundEventsResponse, FundNavPoint, FundPerformanceQuery, IntradayHistoryPoint, ProfitTrendPoint, TradeMarker,
+    TrendInterval
 } from '@fundmanager/contracts'
 import { formatDate, formatMoney, formatProfit, formatQuantity, unitPrice } from '@/lib/format'
 import { buildFundEventMarkers } from './FundEventMarkers'
+import { buildTradeEventMarkers, tradeSymbol, tradeDetails } from './TradeEventMarkers'
 
 echartsUse([
     LineChart, ScatterChart, GridComponent, TooltipComponent, AxisPointerComponent, MarkLineComponent,
@@ -25,7 +27,7 @@ type Point = FundNavPoint | IntradayHistoryPoint | ProfitTrendPoint
 type Metric = 'money' | 'nav' | 'cumulativeNav' | 'changePercent'
 
 /** 使用各视图的实际日期与量纲绘图，只有已确认个人收益点关联账本明细。 */
-export default function ProfitTrendChart({ points, interval, metric, onSelectDate, events, eventRange }: {
+export default function ProfitTrendChart({ points, interval, metric, onSelectDate, events, eventRange, trades }: {
     points: Point[]
 
     interval: TrendInterval
@@ -37,6 +39,8 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
     events?: FundEventsResponse
 
     eventRange?: FundPerformanceQuery
+
+    trades?: TradeMarker[]
 }) {
     const chartRef = useRef<HTMLDivElement>(null)
     const [darkScheme, setDarkScheme] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -63,7 +67,13 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
                 value: values[index],
             })), events, interval, eventRange)
             : []
-        chart.setOption(buildChartOption(points, values, interval, darkScheme, metric, eventMarkers))
+        const tradeMarkers = trades && (metric === 'nav' || metric === 'cumulativeNav')
+            ? buildTradeEventMarkers(points.map((point, index) => ({
+                date: 'date' in point ? point.date : '',
+                value: values[index],
+            })), trades, interval, eventRange)
+            : []
+        chart.setOption(buildChartOption(points, values, interval, darkScheme, metric, eventMarkers, tradeMarkers))
         const handleClick = (event: { offsetX: number; offsetY: number }) => {
             if (!onSelectDate || !chart.containPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY])) return
             const index = Math.round(Number(chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX)))
@@ -78,7 +88,7 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
             chart.getZr().off('click', handleClick)
             chart.dispose()
         }
-    }, [points, interval, metric, onSelectDate, darkScheme, events, eventRange])
+    }, [points, interval, metric, onSelectDate, darkScheme, events, eventRange, trades])
 
     return (
         <div
@@ -92,7 +102,8 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
 
 function buildChartOption(
     chartPoints: Point[], values: (number | null)[], trendInterval: TrendInterval, dark: boolean, metric: Metric,
-    eventMarkers: ReturnType<typeof buildFundEventMarkers>
+    eventMarkers: ReturnType<typeof buildFundEventMarkers>,
+    tradeMarkers: ReturnType<typeof buildTradeEventMarkers>
 ): EChartsCoreOption {
     const isPrice = metric === 'nav' || metric === 'cumulativeNav'
     const numbers = values.filter((value) => value !== null)
@@ -111,6 +122,7 @@ function buildChartOption(
 
     const color = isPrice ? '#438cdd' : positive ? gain : negative ? loss : colorScheme.text
     const markersByIndex = new Map(eventMarkers.map((marker) => [marker.value[0], marker]))
+    const tradesByIndex = new Map(tradeMarkers.map((marker) => [marker.value[0], marker]))
 
     return {
         animation: false,
@@ -128,13 +140,18 @@ function buildChartOption(
                 const params = Array.isArray(value) ? value[0] : value
                 if (!params) return ''
                 const index = params.seriesName === 'fund-events'
-                    ? eventMarkers[params.dataIndex]?.value[0] : params.dataIndex
+                    ? eventMarkers[params.dataIndex]?.value[0]
+                    : params.seriesName === 'my-trades' ? tradeMarkers[params.dataIndex]?.value[0] : params.dataIndex
                 const point = chartPoints[index]
                 if (!point) return ''
                 const marker = markersByIndex.get(index)
-                if (!marker) return describePoint(point)
-                const details = marker.details.map((line) => line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
-                return [describePoint(point), ...details].join('<br/>')
+                const details = [...(marker?.details ?? [])]
+                const tradeMarker = tradesByIndex.get(index)
+                if (tradeMarker) details.push(...tradeDetails(tradeMarker))
+                if (!details.length) return describePoint(point)
+                const safeDetails = details.map((line) =>
+                    line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
+                return [describePoint(point), ...safeDetails].join('<br/>')
             },
         } as TooltipComponentOption,
         xAxis: {
@@ -195,6 +212,17 @@ function buildChartOption(
             itemStyle: { color: '#a8540b', borderColor: colorScheme.tooltip, borderWidth: 1, opacity: 1 },
             emphasis: { scale: 1.25 },
             z: 4,
+        }] : []), ...(tradeMarkers.length ? [{
+            name: 'my-trades',
+            type: 'scatter' as const,
+            data: tradeMarkers.map((marker) => ({
+                ...tradeSymbol(marker),
+                symbolOffset: markersByIndex.has(marker.value[0]) ? [0, 28] : [0, 0],
+            })),
+            symbol: 'circle',
+            itemStyle: { borderColor: colorScheme.tooltip, borderWidth: 1 },
+            emphasis: { scale: 1.2 },
+            z: 5,
         }] : [])],
     }
 }

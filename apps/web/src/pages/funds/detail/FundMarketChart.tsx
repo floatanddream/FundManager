@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
-import { CandlestickChart, ChartLine, RefreshCw } from 'lucide-react'
+import { CandlestickChart, ChartLine, ChartNoAxesCombined, RefreshCw, TrendingDown } from 'lucide-react'
+import { ComparisonPanel, DrawdownPanel } from './FundAnalysis'
 import type { FundPerformanceQuery } from '@fundmanager/contracts'
 import { FundPerformance } from '@/components/fund/FundPerformance'
 import { fundPeriods } from '@/lib/fund-periods'
@@ -16,7 +17,7 @@ import type { LedgerSession } from '@/stores/session'
 
 const KlineChart = lazy(() => import('@/components/fund/FundKlineChart'))
 
-interface ChartProps {
+export interface ChartProps {
     session: LedgerSession    //当前账本会话(必填)
 
     fundCode: string    //基金代码(必填)
@@ -28,16 +29,18 @@ interface ChartProps {
 
 /** 只有交易所名单确认的 ETF 显示 K 线入口，切换视图时保留自定义日期。 */
 export function FundMarketChart({ isEtf, ...props }: ChartProps & { isEtf: boolean | null }) {
-    if (!isEtf) return <FundPerformance {...props} />
-
     return (
-        <Tabs defaultValue="nav" className="min-w-0 gap-3">
-            <TabsList className="segmented-tabs" aria-label="行情类型">
+        <Tabs key={props.fundCode} defaultValue="nav" className="min-w-0 gap-3">
+            <TabsList className="segmented-tabs max-sm:[&_svg]:hidden" aria-label="行情类型">
                 <TabsTrigger value="nav"><ChartLine aria-hidden />净值走势</TabsTrigger>
-                <TabsTrigger value="trade"><CandlestickChart aria-hidden />交易 K 线</TabsTrigger>
+                <TabsTrigger value="comparison"><ChartNoAxesCombined aria-hidden />收益对比</TabsTrigger>
+                <TabsTrigger value="drawdown"><TrendingDown aria-hidden />回撤分析</TabsTrigger>
+                {isEtf && <TabsTrigger value="trade"><CandlestickChart aria-hidden />交易 K 线</TabsTrigger>}
             </TabsList>
             <TabsContent value="nav"><FundPerformance {...props} /></TabsContent>
-            <TabsContent value="trade"><TradingPanel {...props} /></TabsContent>
+            <TabsContent value="comparison"><ComparisonPanel {...props} /></TabsContent>
+            <TabsContent value="drawdown"><DrawdownPanel {...props} /></TabsContent>
+            {isEtf && <TabsContent value="trade"><TradingPanel {...props} /></TabsContent>}
         </Tabs>
     )
 }
