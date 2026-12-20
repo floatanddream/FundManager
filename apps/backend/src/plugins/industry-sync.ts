@@ -1,11 +1,21 @@
 import fp from 'fastify-plugin'
 import { getBeijingDate } from '../funds/trading-calendar.js'
 import { syncIndustryReports } from '../funds/industry-sync.js'
+import { createPortfolioSync } from '../funds/portfolio-sync.js'
+import { getHeldFundCodes } from '../funds/confirmed-nav-sync.js'
+
+declare module 'fastify' {
+    interface FastifyInstance {
+        fundPortfolios: ReturnType<typeof createPortfolioSync>    //按基金共享的持仓披露同步任务(必填)
+    }
+}
 
 const intervalMs = 60_000
 
 /** 在启动、账本交易变更和每日日期切换时同步持仓基金的最新行业报告。 */
 export default fp(async (fastify) => {
+    const portfolios = createPortfolioSync(fastify)
+    fastify.decorate('fundPortfolios', portfolios)
     let timer: ReturnType<typeof setTimeout> | undefined
     let controller: AbortController | undefined
     let running = false
@@ -35,6 +45,7 @@ export default fp(async (fastify) => {
         closed = true
         if (timer) clearTimeout(timer)
         controller?.abort(new Error('基金行业报告同步随服务关闭'))
+        await portfolios.close()
     })
 
     function scheduleTick(): void {
@@ -64,10 +75,17 @@ export default fp(async (fastify) => {
         const currentController = new AbortController()
         controller = currentController
         try {
-            const result = await syncIndustryReports({
+            const official = syncIndustryReports({
                 store, userId, collectorUrl, signal: currentController.signal, log: fastify.log,
                 onlyMissing: syncMissingOnly
             })
+            const syncPortfolios = async () => {
+                for (const code of getHeldFundCodes(store, userId)) {
+                    if (closed) return
+                    await portfolios.refresh(code)
+                }
+            }
+            const [result] = await Promise.all([official, syncPortfolios()])
             if (!currentController.signal.aborted && (result.updated || result.failed)) {
                 fastify.log.info(result, '基金行业报告同步检查完成')
             }

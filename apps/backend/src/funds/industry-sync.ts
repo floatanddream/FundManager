@@ -1,7 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify'
 import type { LedgerStore } from '../ledger/store.js'
 import type { IndustryReport } from '@fundmanager/contracts'
-import { fetchPortfolio } from './portfolio.js'
 import { fetchIndustryReport } from './industries.js'
 import { getHeldFundCodes } from './confirmed-nav-sync.js'
 
@@ -39,34 +38,14 @@ export async function syncIndustryReports(options: SyncIndustryReportsOptions): 
     const result = { updated: 0, unchanged: 0, noData: 0, failed: 0 }
     const delay = options.delay ?? waitForRetry
     const { store, userId, collectorUrl, signal, onlyMissing, log } = options
-    type Task = { fundCode: string; kind: 'portfolio' | 'official' }
-    let queue: Task[] = []
-    for (const fundCode of getHeldFundCodes(store, userId)) {
-        if (!onlyMissing || !store.getIndustryReport(fundCode)) queue.push({ fundCode, kind: 'official' })
-        if (!onlyMissing || !store.getAllocation(fundCode) || !store.getStockReport(fundCode, false)) {
-            queue.push({ fundCode, kind: 'portfolio' })
-        }
-    }
+    let queue = getHeldFundCodes(store, userId).filter((code) => !onlyMissing || !store.getIndustryReport(code))
     for (const wait of [0, 60_000, 180_000]) {
         if (!queue.length || signal.aborted) break
         if (wait) await delay(wait, signal)
-        const failed: Task[] = []
-        for (const task of queue) {
+        const failed: string[] = []
+        for (const fundCode of queue) {
             if (signal.aborted) break
-            const { fundCode, kind } = task
             try {
-                if (kind === 'portfolio') {
-                    const data = await fetchPortfolio(collectorUrl, fundCode, signal)
-                    if (signal.aborted) break
-                    if (data.allocations.length) {
-                        store.savePortfolio(fundCode, data)
-                        result.updated++
-                    } else {
-                        result.noData++
-                    }
-                    if (data.retryHoldings) throw new Error('资产配置已保留，股票持仓待重试')
-                    continue
-                }
                 const report = await fetchIndustryReport(collectorUrl, fundCode, signal)
                 if (signal.aborted) break
                 if (!report) {
@@ -82,8 +61,8 @@ export async function syncIndustryReports(options: SyncIndustryReportsOptions): 
                 }
             } catch (error) {
                 if (signal.aborted) break
-                failed.push(task)
-                log.warn({ err: error, fundCode, kind }, '基金披露同步失败，保留已有报告')
+                failed.push(fundCode)
+                log.warn({ err: error, fundCode }, '基金披露同步失败，保留已有报告')
             }
         }
         queue = failed
