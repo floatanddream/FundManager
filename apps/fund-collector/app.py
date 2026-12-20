@@ -339,7 +339,10 @@ def fund_portfolio(fund_code: str):
     if not re.fullmatch(r"[0-9]{6}", fund_code):
         return jsonify(message="基金代码应为六位数字"), 400
     try:
-        return jsonify(collect_portfolio(fund_code))
+        overseas = request.args.get("overseas", "0")
+        if overseas not in ("0", "1"):
+            return jsonify(message="overseas 参数只接受 0 或 1"), 400
+        return jsonify(collect_portfolio(fund_code, overseas == "1"))
     except Exception:
         app.logger.exception("获取基金 %s 的资产配置和股票持仓失败", fund_code)
         return jsonify(message="暂时无法获取基金资产配置和股票持仓"), 502

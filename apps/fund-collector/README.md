@@ -41,7 +41,7 @@ python -m venv .venv
 | `GET /v1/funds/{code}/klines` | `start`、`end` 含首尾日期，`source` 默认 eastmoney，sina 需传 `market=SH` 或 `SZ` | `{ fundCode, source, adjust, bars }`，不复权日线，volumeLots 按手（新浪份数除以 100），amount 按元 | 参数错误或未收盘区间 400，空行情 422，限流 429 |
 | `GET /v1/funds/{code}/profile` | — | 基金全称、管理人、经理名单、成立日期、净资产规模（亿元）、规模报告日及基准原文 | 代码不匹配或缺全称返回 422 |
 | `GET /v1/funds/{code}/profile/status` | — | 天天基金风险标签和交易状态列表，缺失字段为 null | 两项均缺失返回 422 |
-| `GET /v1/funds/{code}/portfolio` | — | `{ allocations, reports }`，资产配置及按报告期归类的申万二级持股；持仓暂不可用时返回 `retryHoldings: true` | 资产配置请求失败 502 |
+| `GET /v1/funds/{code}/portfolio` | `overseas=1` 停用境内行业匹配 | 最近 12 期资产配置和同期持仓，`retryHoldings`、`retryIndustries` 分别标记持仓与行业重试 | 参数错误 400，资产配置请求失败 502 |
 | `GET /v1/funds/{code}/industries` | — | `{ reportDate, industries: [{ name, weight }] }`，只保留最新报告期；暂无披露时 `reportDate: null` + 空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/intraday-estimate` | — | `{ estimate: { fundCode, tradeDate, estimatedAt, nav, changePercent } }`，无估值时 `estimate: null` | 上游异常 502 |
 | `GET /v1/market/trading-days` | `start`、`end` | `{ dates: ["YYYY-MM-DD"] }` | 请求跨到尚未录入的年份时 **503** |
@@ -116,4 +116,4 @@ Fastify 与采集器同在容器网络时，把 `FUND_NAV_COLLECTOR_URL` 配成�
 
 [天天基金资产配置](https://fundf10.eastmoney.com/zcpz_001577.html)提供股票、债券和现金占净值比例。AKShare 的 `fund_portfolio_hold_em` 按年读取股票，`stock_industry_clf_hist_sw` 读取[申万行业变动](https://www.swsresearch.com/institute_sw/allIndex/downloadCenter/industryType)，按北京日期缓存。匹配报告日或之前最后一次生效的股票分类。二级代码表 `sw-level2.csv` 取自 [申万 2021 行业代码表](https://tushare.pro/document/2?doc_id=181)，按代码前四位匹配。未匹配证券不推测行业。
 
-当年没有可核对的半年报或年报时查询上一年。AKShare 此版本每期请求 100 行，达到上限时仅作为部分明细。披露权重为零的持股不参与金额计算。
+按资产配置表报告期查询对应年份，近期图表补充同日缺项，存托凭证单列。持仓按年采集，单年请求失败保留其他年份。申万源超时保留股票明细。仅在半年报或年报未触及 100 行上限且权重合计与股票仓位相符时认定完整，境外基金不认定完整。
