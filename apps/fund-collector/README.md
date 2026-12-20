@@ -35,6 +35,9 @@ python -m venv .venv
 | `GET /v1/funds/{code}/confirmed-nav` | — | `{ quote: { fundCode, navDate, nav } }`，无可用净值时 `quote: null` | 上游异常 502 |
 | `GET /v1/funds/{code}/nav-history` | `startDate`、`endDate`（必填，含当天） | `{ navs: [{ fundCode, navDate, nav }] }`，按日期升序，区间无数据返回空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/performance` | — | `{ points: [{ date, nav, cumulativeNav, changePercent }] }`，百分数按百分点给出，缺字段为 `null` | 上游异常 502 |
+| `GET /v1/market/etfs` | — | `{ items: [{ fundCode, market }] }`，沪深 ETF 名单，市场为 SH 或 SZ | 名单不完整 422，缺交易日历 503 |
+| `GET /v1/funds/{code}/events` | — | `{ fundCode, dividends, splits }`，每份分红以元计，折算比例保留原文 | 无公告返回空数组，缺少公告表 422 |
+| `GET /v1/funds/{code}/klines` | `start`、`end` 含首尾日期，`source` 默认 eastmoney，sina 需传 `market=SH` 或 `SZ` | `{ fundCode, source, adjust, bars }`，不复权日线，volumeLots 按手（新浪份数除以 100），amount 按元 | 参数错误或未收盘区间 400，空行情 422，限流 429 |
 | `GET /v1/funds/{code}/profile` | — | 基金全称、管理人、经理名单、成立日期、净资产规模（亿元）、规模报告日及基准原文 | 代码不匹配或缺全称返回 422 |
 | `GET /v1/funds/{code}/profile/status` | — | 天天基金风险标签和交易状态列表，缺失字段为 null | 两项均缺失返回 422 |
 | `GET /v1/funds/{code}/portfolio` | — | `{ allocations, reports }`，资产配置及按报告期归类的申万二级持股；持仓暂不可用时返回 `retryHoldings: true` | 资产配置请求失败 502 |

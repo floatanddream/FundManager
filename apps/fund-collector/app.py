@@ -4,6 +4,7 @@ import re
 
 import akshare as ak
 import requests
+from akshare.utils.http import Push2RateLimitError
 from flask import Flask, jsonify, request
 from catalog import (
     UpstreamDataError,
@@ -16,6 +17,7 @@ from catalog import (
 )
 from portfolio import collect_portfolio
 from fund_profile import collect_profile, collect_profile_status
+from fund_history import collect_daily_bars, collect_etfs, collect_events
 
 
 app = Flask(__name__)
@@ -360,6 +362,8 @@ def intraday_estimate(fund_code: str):
 def _market_response(collector, *args):
     try:
         return jsonify(collector(*args))
+    except Push2RateLimitError:
+        return jsonify(message="东方财富行情请求受限，请稍后重试"), 429
     except UpstreamDataError:
         app.logger.exception("市场数据源返回无效数据")
         return jsonify(message="市场数据源返回的数据格式无效"), 422
@@ -385,6 +389,45 @@ def fund_profile(fund_code: str):
         return jsonify(message="基金代码须为六位数字"), 400
     collector = collect_profile_status if request.path.endswith("/status") else collect_profile
     return _market_response(collector, fund_code)
+
+
+@app.get("/v1/market/etfs")
+def market_etfs():
+    """用最近已收盘的交易日查询上海名单，避免周末和盘中空表。"""
+    now = datetime.now(timezone(timedelta(hours=8)))
+    end = now.date() if now.hour >= 18 else now.date() - timedelta(days=1)
+    days = collect_trading_days(max(date(min(EXCHANGE_HOLIDAY_RANGES), 1, 1), end - timedelta(days=20)), end)
+    if not days:
+        return jsonify(message="无法确定 ETF 名单的统计日期"), 503
+    return _market_response(collect_etfs, date.fromisoformat(days[-1]))
+
+
+@app.get("/v1/funds/<fund_code>/events")
+def fund_events(fund_code: str):
+    """查询公开分红及份额折算记录，包含未来已公告事件。"""
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码须为六位数字"), 400
+    return _market_response(collect_events, fund_code)
+
+
+@app.get("/v1/funds/<fund_code>/klines")
+def fund_klines(fund_code: str):
+    """按闭区间采集已收盘的 ETF 日线，调用前由后端核对 ETF 名单。"""
+    if not re.fullmatch(r"[0-9]{6}", fund_code):
+        return jsonify(message="基金代码须为六位数字"), 400
+    try:
+        start = date.fromisoformat(request.args["start"])
+        end = date.fromisoformat(request.args["end"])
+    except (KeyError, ValueError):
+        return jsonify(message="起止日期必须为 YYYY-MM-DD 格式"), 400
+    now = datetime.now(timezone(timedelta(hours=8)))
+    if start > end or end > now.date() or (end == now.date() and now.hour < 16):
+        return jsonify(message="请选择已收盘的有效日期区间"), 400
+    source = request.args.get("source", "eastmoney")
+    market = request.args.get("market")
+    if source not in ("eastmoney", "sina") or (source == "sina" and market not in ("SH", "SZ")):
+        return jsonify(message="日线来源无效或缺少新浪行情所需的上市市场"), 400
+    return _market_response(collect_daily_bars, fund_code, start, end, source, market)
 
 
 @app.get("/v1/market/funds")
