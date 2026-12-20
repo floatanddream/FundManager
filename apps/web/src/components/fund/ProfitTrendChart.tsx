@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { init, use as echartsUse, type EChartsCoreOption } from 'echarts/core'
-import { LineChart } from 'echarts/charts'
+import { LineChart, ScatterChart } from 'echarts/charts'
 import {
     AxisPointerComponent, GridComponent, MarkLineComponent, TooltipComponent, VisualMapComponent,
     type TooltipComponentOption,
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import type { FundNavPoint, IntradayHistoryPoint, ProfitTrendPoint, TrendInterval } from '@fundmanager/contracts'
+import type {
+    FundEventsResponse, FundNavPoint, FundPerformanceQuery, IntradayHistoryPoint, ProfitTrendPoint, TrendInterval
+} from '@fundmanager/contracts'
 import { formatDate, formatMoney, formatProfit, formatQuantity, unitPrice } from '@/lib/format'
+import { buildFundEventMarkers } from './FundEventMarkers'
 
 echartsUse([
-    LineChart, GridComponent, TooltipComponent, AxisPointerComponent, MarkLineComponent,
+    LineChart, ScatterChart, GridComponent, TooltipComponent, AxisPointerComponent, MarkLineComponent,
     VisualMapComponent, CanvasRenderer,
 ])
 
@@ -22,7 +25,7 @@ type Point = FundNavPoint | IntradayHistoryPoint | ProfitTrendPoint
 type Metric = 'money' | 'nav' | 'cumulativeNav' | 'changePercent'
 
 /** 使用各视图的实际日期与量纲绘图，只有已确认个人收益点关联账本明细。 */
-export default function ProfitTrendChart({ points, interval, metric, onSelectDate }: {
+export default function ProfitTrendChart({ points, interval, metric, onSelectDate, events, eventRange }: {
     points: Point[]
 
     interval: TrendInterval
@@ -30,6 +33,10 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
     metric: Metric
 
     onSelectDate?: (date: string) => void
+
+    events?: FundEventsResponse
+
+    eventRange?: FundPerformanceQuery
 }) {
     const chartRef = useRef<HTMLDivElement>(null)
     const [darkScheme, setDarkScheme] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
@@ -50,7 +57,13 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
             if ('estimatedAt' in point) return point.changePercent
             return metric === 'cumulativeNav' ? point.cumulativeNav : point.nav
         })
-        chart.setOption(buildChartOption(points, values, interval, darkScheme, metric))
+        const eventMarkers = events && (metric === 'nav' || metric === 'cumulativeNav')
+            ? buildFundEventMarkers(points.map((point, index) => ({
+                date: 'date' in point ? point.date : '',
+                value: values[index],
+            })), events, interval, eventRange)
+            : []
+        chart.setOption(buildChartOption(points, values, interval, darkScheme, metric, eventMarkers))
         const handleClick = (event: { offsetX: number; offsetY: number }) => {
             if (!onSelectDate || !chart.containPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY])) return
             const index = Math.round(Number(chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX)))
@@ -65,7 +78,7 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
             chart.getZr().off('click', handleClick)
             chart.dispose()
         }
-    }, [points, interval, metric, onSelectDate, darkScheme])
+    }, [points, interval, metric, onSelectDate, darkScheme, events, eventRange])
 
     return (
         <div
@@ -78,7 +91,8 @@ export default function ProfitTrendChart({ points, interval, metric, onSelectDat
 }
 
 function buildChartOption(
-    chartPoints: Point[], values: (number | null)[], trendInterval: TrendInterval, dark: boolean, metric: Metric
+    chartPoints: Point[], values: (number | null)[], trendInterval: TrendInterval, dark: boolean, metric: Metric,
+    eventMarkers: ReturnType<typeof buildFundEventMarkers>
 ): EChartsCoreOption {
     const isPrice = metric === 'nav' || metric === 'cumulativeNav'
     const numbers = values.filter((value) => value !== null)
@@ -96,23 +110,31 @@ function buildChartOption(
         : { text: '#52627a', border: '#dbe3ef', tooltip: '#ffffff', tooltipText: '#172033' }
 
     const color = isPrice ? '#438cdd' : positive ? gain : negative ? loss : colorScheme.text
+    const markersByIndex = new Map(eventMarkers.map((marker) => [marker.value[0], marker]))
 
     return {
         animation: false,
         grid: { left: 62, right: 24, top: 20, bottom: 38 },
         tooltip: {
             trigger: 'axis',
+            triggerOn: 'mousemove|click|mousewheel',
             confine: true,
+            extraCssText: 'max-width: min(320px, 72vw); white-space: normal; overflow-wrap: anywhere;',
             backgroundColor: colorScheme.tooltip,
             borderColor: colorScheme.border,
             textStyle: { color: colorScheme.tooltipText },
             axisPointer: { type: 'cross', label: { backgroundColor: colorScheme.text, color: colorScheme.tooltip } },
             formatter: (value) => {
                 const params = Array.isArray(value) ? value[0] : value
-                const index = typeof params?.dataIndex === 'number' ? params.dataIndex : -1
+                if (!params) return ''
+                const index = params.seriesName === 'fund-events'
+                    ? eventMarkers[params.dataIndex]?.value[0] : params.dataIndex
                 const point = chartPoints[index]
                 if (!point) return ''
-                return describePoint(point)
+                const marker = markersByIndex.get(index)
+                if (!marker) return describePoint(point)
+                const details = marker.details.map((line) => line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'))
+                return [describePoint(point), ...details].join('<br/>')
             },
         } as TooltipComponentOption,
         xAxis: {
@@ -160,7 +182,20 @@ function buildChartOption(
                 data: [{ yAxis: 0 }],
                 lineStyle: { color: colorScheme.text, type: 'dashed', opacity: 0.65 },
             },
-        }],
+        }, ...(eventMarkers.length ? [{
+            name: 'fund-events',
+            type: 'scatter' as const,
+            data: eventMarkers.map((marker) => ({
+                value: marker.value,
+                label: { show: true, formatter: marker.label, color: '#fff', fontWeight: 700, fontSize: 11 },
+                symbolSize: marker.label.length > 1 ? 32 : 24,
+            })),
+            symbol: 'circle',
+            symbolSize: 24,
+            itemStyle: { color: '#a8540b', borderColor: colorScheme.tooltip, borderWidth: 1, opacity: 1 },
+            emphasis: { scale: 1.25 },
+            z: 4,
+        }] : [])],
     }
 }
 

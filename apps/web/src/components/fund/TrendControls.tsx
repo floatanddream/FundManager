@@ -1,4 +1,5 @@
 import { beijingToday } from '@/lib/format'
+import { periodLabels as labels } from '@/lib/fund-periods'
 import { Fragment, useState } from 'react'
 import type { FundPeriod, TrendPeriod, TrendInterval } from '@fundmanager/contracts'
 import { Button } from '@/components/ui/button'
@@ -8,9 +9,6 @@ import { DateRangePicker } from '@/components/ui/date-picker'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 const intervals = { day: '日', week: '周', month: '月', year: '年' } as const
-const labels = {
-    today: '今日', '1w': '近1周', '1m': '近1月', '3m': '近3月', '6m': '近6月', '1y': '近1年', '3y': '近3年', all: '全部', custom: '自定义',
-}
 type Range<P> = {
     period: P;    //当前查询区间(必填)
 

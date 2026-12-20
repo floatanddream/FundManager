@@ -2,9 +2,10 @@ import { Alert } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Flag } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
-import type { FundPerformanceQuery, FundNavPoint, FundPeriod } from '@fundmanager/contracts'
+import type { FundPerformanceQuery, FundNavPoint } from '@fundmanager/contracts'
+import { fundPeriods } from '@/lib/fund-periods'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -12,24 +13,26 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState } from '@/components/EmptyState'
 import { formatDate, formatProfit, profitClass, unitPrice } from '@/lib/format'
 import { useFundPerformance } from '@/queries/ledger'
+import { useFundEvents } from '@/queries/fund-history'
 import type { LedgerSession } from '@/stores/session'
 import { TrendControls } from './TrendControls'
 
 const Chart = lazy(() => import('./ProfitTrendChart'))
-const periods = ['1w', '1m', '3m', '6m', '1y', '3y', 'all', 'custom'] as const
 
 /** 公开净值可早于建仓日期，累计净值缺失时不使用单位净值替代。 */
-export function FundPerformance({ session, fundCode, period, onPeriodChange }: {
+export function FundPerformance({ session, fundCode, selection, onChange }: {
     session: LedgerSession
 
     fundCode: string
 
-    period?: FundPeriod
+    selection?: FundPerformanceQuery
 
-    onPeriodChange?: (period: FundPeriod) => void
+    onChange?: (query: FundPerformanceQuery) => void
 }) {
-    const [selection, setSelection] = useState<FundPerformanceQuery>({ period: period ?? '1m', interval: 'day' })
-    const query = period && period !== selection.period ? { period, interval: selection.interval } : selection
+    const [localQuery, setLocalQuery] = useState<FundPerformanceQuery>({ period: '1m', interval: 'day' })
+    const query = selection ?? localQuery
+    const [showEvents, setShowEvents] = useState(true)
+    const events = useFundEvents(session, fundCode, !!selection && showEvents)
     const [metric, setMetric] = useState<'nav' | 'cumulativeNav'>('nav')
     const { data, error, isPending, refetch } = useFundPerformance(session, fundCode, query)
     const points = data?.points ?? []
@@ -50,24 +53,34 @@ export function FundPerformance({ session, fundCode, period, onPeriodChange }: {
                         <span>累计净值</span>
                         <strong>{latest?.cumulativeNav == null ? '--' : unitPrice.format(latest.cumulativeNav)}</strong>
                     </div>
-                    {(!period || query.period === 'custom') && <div>
+                    {(!selection || query.period === 'custom') && <div>
                         <span>区间涨跌幅</span>
                         <strong className={rate == null ? '' : profitClass(rate)}>{rate == null ? '--' : formatProfit(rate) + '%'}</strong>
                     </div>}
                 </div>
-                <TrendControls key={query.period} periods={periods} allLabel="成立以来" query={query} onChange={(next) => {
-                    setSelection(next)
-                    onPeriodChange?.(next.period)
-                }} />
+                <TrendControls key={query.period} periods={fundPeriods} allLabel="成立以来"
+                    query={query} onChange={onChange ?? setLocalQuery} />
             </CardHeader>
             <CardContent>
-                <ToggleGroup value={[metric]} size="sm" className="mb-3 bg-muted p-1" aria-label="净值类型"
-                    onValueChange={([next]) => {
-                        if (next === 'nav' || next === 'cumulativeNav') setMetric(next)
-                    }}>
-                    <ToggleGroupItem value="nav">单位净值</ToggleGroupItem>
-                    <ToggleGroupItem value="cumulativeNav">累计净值</ToggleGroupItem>
-                </ToggleGroup>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <ToggleGroup value={[metric]} size="sm" className="bg-muted p-1" aria-label="净值类型"
+                        onValueChange={([next]) => {
+                            if (next === 'nav' || next === 'cumulativeNav') setMetric(next)
+                        }}>
+                        <ToggleGroupItem value="nav">单位净值</ToggleGroupItem>
+                        <ToggleGroupItem value="cumulativeNav">累计净值</ToggleGroupItem>
+                    </ToggleGroup>
+                    {selection && events.data?.status !== 'empty' && (
+                        <Button size="sm" variant="ghost" aria-pressed={showEvents} onClick={() => setShowEvents(!showEvents)}
+                            className="text-muted-foreground aria-pressed:bg-primary/10 aria-pressed:text-primary">
+                            <Flag aria-hidden />分红与折算
+                        </Button>
+                    )}
+                </div>
+                {selection && showEvents && (events.error || events.data?.status === 'unavailable') &&
+                    <ErrorNotice message="暂时无法加载分红与折算标记" onRetry={() => void events.refetch()} />}
+                {selection && showEvents && events.data?.status === 'stale' &&
+                    <p className="text-xs text-muted-foreground" role="status">公告更新失败，标记来自上次保存的记录。</p>}
                 {data?.source === 'local' && (
                     <Alert role="status" className="notice notice-estimate">采集器暂不可用，仅展示本地已保存的单位净值，历史可能不完整。</Alert>
                 )}
@@ -75,14 +88,15 @@ export function FundPerformance({ session, fundCode, period, onPeriodChange }: {
                 {isPending ? <div className="loading-state"><Spinner />正在读取基金历史净值…</div> : !data ? null : !available.length ? (
                     <EmptyState title={points.length ? '该区间暂无累计净值' : '所选区间没有净值记录'}
                         description="可切换净值类型或调整日期范围。" />
-                ) : available.length === 1 ? (
+                ) : available.length === 1 && !selection ? (
                     <p className="py-6 text-center">{formatDate(available[0].date)} · {unitPrice.format(available[0][metric]!)}</p>
                 ) : (
                     <Suspense fallback={<p>正在加载图表…</p>}>
-                        <Chart points={points} interval={query.interval} metric={metric} />
+                        <Chart points={points} interval={query.interval} metric={metric}
+                            events={selection && showEvents ? events.data : undefined} eventRange={query} />
                     </Suspense>
                 )}
-                {points.length > 0 && <NavTable key={JSON.stringify(query)} points={points} />}
+                {!selection && points.length > 0 && <NavTable key={JSON.stringify(query)} points={points} />}
             </CardContent>
         </Card>
     )

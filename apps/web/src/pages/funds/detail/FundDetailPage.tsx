@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ArrowUpRight, ChevronDown, Wallet } from 'lucide-react'
-import type { FundPeriod } from '@fundmanager/contracts'
+import type { FundPerformanceQuery } from '@fundmanager/contracts'
 import { openFundTag, openHeldFund } from '@/app/fund-search'
-import { FundPerformance } from '@/components/fund/FundPerformance'
+import { FundHistoryPanel } from './FundHistoryPanel'
+import { FundMarketChart } from './FundMarketChart'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,7 +18,7 @@ import { FundProfile } from './FundProfile'
 
 /** 展示基金公开资料、阶段表现、走势和当前账本持有状态。 */
 export function FundDetailPage({ session, fundCode }: { session: LedgerSession; fundCode: string }) {
-    const [period, setPeriod] = useState<FundPeriod>('1y')
+    const [selection, setSelection] = useState<FundPerformanceQuery>({ period: '1y', interval: 'day' })
     const detail = useFundDetail(session, fundCode)
     const performance = useFundReturns(session, fundCode)
     const data = detail.data
@@ -90,9 +91,12 @@ export function FundDetailPage({ session, fundCode }: { session: LedgerSession; 
             {isMoneyFund ? <p className="text-sm text-muted-foreground">货币基金暂不展示净值走势与阶段收益。</p> :
                 <FundPeriodReturns data={performance.data} error={performance.error?.message}
                     pending={performance.isPending} onRetry={() => void performance.refetch()}
-                    period={period} onPeriodChange={setPeriod} />}
+                    period={selection.period} onPeriodChange={(period) => setSelection({ period, interval: selection.interval })} />}
 
-            {!isMoneyFund && <FundPerformance session={session} fundCode={fundCode} period={period} onPeriodChange={setPeriod} />}
+            {!isMoneyFund && <FundMarketChart session={session} fundCode={fundCode} isEtf={data.isEtf}
+                selection={selection} onChange={setSelection} />}
+
+            <FundHistoryPanel session={session} fundCode={fundCode} isMoneyFund={isMoneyFund} />
 
             <FundProfile data={data} onRetry={() => void detail.refetch()} />
         </div>
