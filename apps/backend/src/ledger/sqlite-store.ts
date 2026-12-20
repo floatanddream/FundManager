@@ -123,8 +123,8 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
         WHERE fund_navs.unit_nav <> excluded.unit_nav
     `)
     return {
-        listTrades(userId) {
-            return readTrades(database, userId, undefined, true)
+        listTrades(userId, fundCode) {
+            return readTrades(database, userId, fundCode, true)
         },
 
         getTrade(userId, id) {

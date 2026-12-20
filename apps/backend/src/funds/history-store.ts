@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { IndexPoint } from './indices.js'
 import type { BarSource, DailyBar, PublicEvents } from './history-collector.js'
 
 /** 公共历史数据独立于用户交易与持仓净值。缺少公告缓存时返回 null，区别于已确认无公告。 */
@@ -13,6 +14,26 @@ export function createHistoryStore(database: DatabaseSync) {
             amount = COALESCE(excluded.amount, fund_etf_daily.amount)
     `)
     return {
+        indexPoints(code: string): IndexPoint[] {
+            return database.prepare('SELECT trade_date AS date, close FROM market_indices WHERE index_code = ? ORDER BY trade_date')
+                .all(code) as unknown as IndexPoint[]
+        },
+
+        saveIndexPoints(code: string, points: IndexPoint[]) {
+            const statement = database.prepare(`
+                INSERT INTO market_indices(index_code, trade_date, close) VALUES (?, ?, ?)
+                ON CONFLICT(index_code, trade_date) DO UPDATE SET close = excluded.close WHERE close <> excluded.close
+            `)
+            database.exec('BEGIN IMMEDIATE')
+            try {
+                for (const point of points) statement.run(code, point.date, point.close)
+                database.exec('COMMIT')
+            } catch (error) {
+                database.exec('ROLLBACK')
+                throw error
+            }
+        },
+
         events(code: string): PublicEvents | null {
             const row = database.prepare('SELECT dividends, splits FROM fund_public_events WHERE fund_code = ?').get(code)
             return row ? { dividends: JSON.parse(String(row.dividends)), splits: JSON.parse(String(row.splits)) } : null

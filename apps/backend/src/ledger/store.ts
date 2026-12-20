@@ -31,8 +31,8 @@ export interface LedgerStore {
 
     savePortfolio(fundCode: string, data: Portfolio): void
 
-    /** 查询用户全部交易。 */
-    listTrades(userId: string): Trade[]
+    /** 传入基金代码时只查该基金，包含作废记录。 */
+    listTrades(userId: string, fundCode?: string): Trade[]
 
     /** 按当前账本和交易编号读取修正前的记录。 */
     getTrade(userId: string, id: string): Trade | undefined

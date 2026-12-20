@@ -1,3 +1,6 @@
+export type * from './fund-analysis.js'
+export type * from './trade-markers.js'
+export type * from './dca.js'
 export type * from './fund-history.js'
 export type { FundDetailResponse, FundProfileDetails, FundProfileStatus, FundReturnsResponse, ReturnPeriod } from './fund-detail.js'
 export type { IndustryView, AllocationResponse, IndustryReport, FundIndustriesResponse, AssetIndustriesResponse } from './industries.js'

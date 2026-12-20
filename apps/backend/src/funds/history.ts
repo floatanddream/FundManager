@@ -3,6 +3,7 @@ import type { CatalogStore } from './catalog-types.js'
 import type { createHistoryStore } from './history-store.js'
 import { fetchDailyBars, fetchPublicEvents, HistoryRateLimitError, type BarSource } from './history-collector.js'
 import { getBeijingDateTime } from './trading-calendar.js'
+import { fetchIndexHistory } from './indices.js'
 
 const retryMinutes = [5, 15, 30, 60]
 const hourMs = 3_600_000
@@ -71,6 +72,25 @@ export function createHistoryService(store: ReturnType<typeof createHistoryStore
     }
 
     return {
+        async getIndexHistory(code: string) {
+            const taskKey = 'index:' + code
+            const { date, hour } = getBeijingDateTime()
+            const end = hour >= 16 ? date : new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10)
+            let points = store.indexPoints(code)
+            const start = points.at(-1)?.date
+            if (!start || start < end) {
+                await refresh(taskKey, hourMs, async (base) => {
+                    const rows = await fetchIndexHistory(base, code, start, end, signal)
+                    signal.throwIfAborted()
+                    store.saveIndexPoints(code, rows)
+                })
+                points = store.indexPoints(code)
+            }
+            const stale = catalog.getState(taskKey)?.lastError || !process.env.FUND_NAV_COLLECTOR_URL?.trim()
+            const status: 'unavailable' | 'stale' | 'ready' = !points.length ? 'unavailable' : stale ? 'stale' : 'ready'
+            return { status, points }
+        },
+
         async getEvents(code: string) {
             if (!/^\d{6}$/.test(code)) throw new Error('基金代码须为六位数字')
             await refresh('events:' + code, 24 * hourMs, async (base) => {

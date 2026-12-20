@@ -21,7 +21,8 @@ const migrationNames = [
     '007_portfolio.sql',
     '008_fund_catalog.sql',
     '009_fund_profiles.sql',
-    '010_fund_history.sql'
+    '010_fund_history.sql',
+    '011_indices.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */

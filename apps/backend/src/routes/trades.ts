@@ -1,5 +1,5 @@
 import { tradeBodySchema, tradeResponseSchema, validateTradePrecision } from '../ledger/trade-validation.js'
-import type { CreateTradeRequest, TradeListItem } from '@fundmanager/contracts'
+import type { CreateTradeRequest, TradeListItem, TradeMarker } from '@fundmanager/contracts'
 import { success, sendFailure, responseSchema } from '../response.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import {
@@ -20,6 +20,27 @@ interface TradeQuery {
 
 /** 注册账本交易查询与录入 API。 */
 const trades: FastifyPluginAsync = async (fastify) => {
+    fastify.get<{ Params: { fundCode: string } }>('/api/funds/:fundCode/trade-markers', {
+        preHandler: authenticateLedger,
+        schema: {
+            params: { type: 'object', required: ['fundCode'], properties: { fundCode: { type: 'string', pattern: '^[0-9]{6}$' } } },
+            response: {
+                200: responseSchema({
+                    type: 'object', required: ['fundCode', 'items'], properties: {
+                        fundCode: { type: 'string' },
+                        items: { type: 'array', items: {
+                            type: 'object', required: ['id', 'date', 'type', 'nav', 'shares', 'fee', 'cashAmount'],
+                            properties: {
+                                id: { type: 'string' }, date: { type: 'string', format: 'date' },
+                                type: { type: 'string', enum: ['buy', 'sell'] }, nav: { type: 'number' },
+                                shares: { type: 'number' }, fee: { type: 'number' }, cashAmount: { type: 'number' }
+                            }
+                        } }
+                    }
+                })
+            }
+        }
+    }, listFundTradeMarkers)
     fastify.get<{ Querystring: TradeQuery }>('/api/trades', {
         preHandler: authenticateLedger,
         schema: {
@@ -53,6 +74,33 @@ const trades: FastifyPluginAsync = async (fastify) => {
             }
         }
     }, createTrade)
+}
+
+/**
+ * 查询当前账本指定基金有效申购和赎回的走势图标记。
+ *
+ * @param request 当前账本身份及基金代码
+ * @param reply 账本认证失败或未配置时设置响应
+ * @returns 仅含确认日期与绘图提示所需字段的交易标记
+ * @remarks 只查询已认证账本，排除作废交易及分红类型，不读取修订历史。
+ */
+async function listFundTradeMarkers(request: FastifyRequest<{ Params: { fundCode: string } }>, reply: FastifyReply) {
+    const store = request.server.ledgerStore
+    const userId = request.ledgerUserId
+    if (!store || !userId) return ledgerNotConfigured(reply)
+    const items: TradeMarker[] = store.listTrades(userId, request.params.fundCode).flatMap((trade) => {
+        if (trade.voided || (trade.type !== 'buy' && trade.type !== 'sell')) return []
+        return [{
+            id: trade.id,
+            date: trade.date,
+            type: trade.type,
+            nav: trade.nav,
+            shares: trade.shares,
+            fee: trade.fee,
+            cashAmount: toTradeResponse(trade).cashAmount,
+        }]
+    })
+    return success({ fundCode: request.params.fundCode, items }, `已查询基金 ${request.params.fundCode} 的个人交易标记，共 ${items.length} 条`)
 }
 
 /**
