@@ -49,6 +49,12 @@ test('未持有基金首次查询合并采集，行业超时仍可查明细，�
     const ready = await get()
     expect(ready.status).toBe('ready')
     expect(ready.reports[0].stocks[0].industry).toBe('保险Ⅱ')
+    const summary = (await app.inject({ url: url + '/summary', headers })).json().data
+    expect(summary.industries).toMatchObject([{
+        reportDate, coverage: 8, industries: [{ name: '保险Ⅱ', weight: 8, stocks: [{ code: '601318' }] }],
+    }])
+    expect(summary.allocations[0].other).toBeNull()
+    expect(summary.topHoldings[0].total).toBe(8)
     expect(source).toHaveBeenCalledTimes(3)
 })
 
@@ -57,6 +63,8 @@ test('未登录或基金不存在时不触发公开持仓采集', async () => {
     const source = vi.fn()
     vi.stubGlobal('fetch', source)
     expect((await app.inject({ url })).statusCode).toBe(401)
+    expect((await app.inject({ url: url + '/summary' })).statusCode).toBe(401)
+    expect((await app.inject({ url: '/api/funds/999999/portfolio/summary', headers })).statusCode).toBe(404)
     expect((await app.inject({ url: '/api/funds/999999/portfolio', headers })).statusCode).toBe(404)
     expect(source).not.toHaveBeenCalled()
 })

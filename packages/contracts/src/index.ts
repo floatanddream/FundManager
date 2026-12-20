@@ -1,3 +1,4 @@
+export type * from './fund-disclosure.js'
 export type * from './fund-portfolio.js'
 export type * from './fund-analysis.js'
 export type * from './trade-markers.js'
