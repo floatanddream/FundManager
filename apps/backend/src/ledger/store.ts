@@ -25,6 +25,8 @@ export interface LedgerData {
 
 /** 账本数据存储接口。 */
 export interface LedgerStore {
+    getPortfolio(fundCode: string): Portfolio
+
     getAllocation(fundCode: string): Allocation | null
 
     getStockReport(fundCode: string, full: boolean): IndustryReport | null

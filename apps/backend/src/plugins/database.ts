@@ -22,7 +22,8 @@ const migrationNames = [
     '008_fund_catalog.sql',
     '009_fund_profiles.sql',
     '010_fund_history.sql',
-    '011_indices.sql'
+    '011_indices.sql',
+    '012_portfolio_history.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -47,10 +48,13 @@ export default fp(async (fastify) => {
         for (const name of migrationNames) {
             const column = name === '003_trade_dividends.sql' ? 'dividend_amount'
                 : name === '005_trade_revisions.sql' ? 'version' : null
-            if (column) {
+            if (column || name === '012_portfolio_history.sql') {
                 database.exec('BEGIN IMMEDIATE')
                 try {
-                    if (!hasTradeColumn(database, column)) {
+                    const applied = column ? hasTradeColumn(database, column)
+                        : database.prepare("PRAGMA table_info(fund_asset_allocations)").all()
+                            .some((item) => item.name === 'depositary_receipts')
+                    if (!applied) {
                         database.exec(readFileSync(findMigrationFile(name), 'utf8'))
                     }
                     database.exec('COMMIT')
