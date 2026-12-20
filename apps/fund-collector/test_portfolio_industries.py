@@ -14,13 +14,16 @@ class PortfolioIndustryTests(TestCase):
         frame = pd.DataFrame([
             ("600001", date(2024, 1, 1), "270101"),
             ("600001", date(2026, 7, 1), "270501"),
-        ], columns=["symbol", "start_date", "industry_code"])
+        ], columns=["股票代码", "计入日期", "行业代码"])
         reports = [{"reportDate": "2026-06-30", "stocks": [
             {"code": "600001", "name": "甲", "weight": 5},
             {"code": "00700", "name": "乙", "weight": 4},
         ]}]
-        with patch("portfolio_industries.ak.stock_industry_clf_hist_sw", return_value=frame):
+        with patch("portfolio_industries._download_history", return_value=b"") as download, \
+                patch("portfolio_industries.pd.read_excel", return_value=frame):
             self.assertFalse(classify_reports(reports, date(2026, 12, 12)))
+            self.assertFalse(classify_reports(reports, date(2026, 12, 12)))
+            download.assert_called_once()
         self.assertEqual(reports[0]["stocks"][0]["industry"], "半导体")
         self.assertEqual(reports[0]["stocks"][0]["market"], "CN")
         self.assertIsNone(reports[0]["stocks"][1]["industry"])
@@ -32,7 +35,7 @@ class PortfolioIndustryTests(TestCase):
         reports = [{"reportDate": "2026-09-30", "stocks": [
             {"code": "600001", "name": "甲", "weight": 5},
         ]}]
-        with patch("portfolio_industries.ak.stock_industry_clf_hist_sw", side_effect=TimeoutError()):
+        with patch("portfolio_industries._download_history", side_effect=TimeoutError()), self.assertLogs(level="WARNING"):
             self.assertTrue(classify_reports(reports, date(2026, 12, 12)))
         self.assertEqual(len(reports[0]["stocks"]), 1)
         self.assertIsNone(reports[0]["stocks"][0]["industry"])
@@ -41,7 +44,7 @@ class PortfolioIndustryTests(TestCase):
         reports = [{"reportDate": "2026-09-30", "stocks": [
             {"code": "600001", "name": "甲", "weight": 5},
         ]}]
-        with patch("portfolio_industries.ak.stock_industry_clf_hist_sw") as source:
+        with patch("portfolio_industries._download_history") as source:
             self.assertFalse(classify_reports(reports, date(2026, 12, 12), overseas=True))
         source.assert_not_called()
         self.assertEqual(reports[0]["stocks"][0]["market"], "unknown")

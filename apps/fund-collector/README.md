@@ -114,6 +114,6 @@ Fastify 与采集器同在容器网络时，把 `FUND_NAV_COLLECTOR_URL` 配成�
 
 ### 申万二级持仓穿透
 
-[天天基金资产配置](https://fundf10.eastmoney.com/zcpz_001577.html)提供股票、债券和现金占净值比例。AKShare 的 `fund_portfolio_hold_em` 按年读取股票，`stock_industry_clf_hist_sw` 读取[申万行业变动](https://www.swsresearch.com/institute_sw/allIndex/downloadCenter/industryType)，按北京日期缓存。匹配报告日或之前最后一次生效的股票分类。二级代码表 `sw-level2.csv` 取自 [申万 2021 行业代码表](https://tushare.pro/document/2?doc_id=181)，按代码前四位匹配。未匹配证券不推测行业。
+[天天基金资产配置](https://fundf10.eastmoney.com/zcpz_001577.html)提供股票、债券和现金占净值比例。AKShare 的 `fund_portfolio_hold_em` 按年读取股票，[申万行业变动表](https://www.swsresearch.com/swindex/pdf/SwClass2021/StockClassifyUse_stock.xls)单独直连，使用系统信任的证书和 AKShare 的 User-Agent，不修改其他请求的代理设置。解析成功后按北京日期在进程内缓存，失败时交由后端重试。匹配报告日或之前最后一次生效的股票分类。二级代码表 `sw-level2.csv` 取自 [申万 2021 行业代码表](https://tushare.pro/document/2?doc_id=181)，按代码前四位匹配。未匹配证券不推测行业。
 
 按资产配置表报告期查询对应年份，近期图表补充同日缺项，存托凭证单列。持仓按年采集，单年请求失败保留其他年份。申万源超时保留股票明细。仅在半年报或年报未触及 100 行上限且权重合计与股票仓位相符时认定完整，境外基金不认定完整。
