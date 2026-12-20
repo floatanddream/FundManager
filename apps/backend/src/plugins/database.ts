@@ -23,7 +23,8 @@ const migrationNames = [
     '009_fund_profiles.sql',
     '010_fund_history.sql',
     '011_indices.sql',
-    '012_portfolio_history.sql'
+    '012_portfolio_history.sql',
+    '013_nullable_portfolio_weights.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -45,27 +46,7 @@ export default fp(async (fastify) => {
     const database = new DatabaseSync(databasePath)
     database.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
     try {
-        for (const name of migrationNames) {
-            const column = name === '003_trade_dividends.sql' ? 'dividend_amount'
-                : name === '005_trade_revisions.sql' ? 'version' : null
-            if (column || name === '012_portfolio_history.sql') {
-                database.exec('BEGIN IMMEDIATE')
-                try {
-                    const applied = column ? hasTradeColumn(database, column)
-                        : database.prepare("PRAGMA table_info(fund_asset_allocations)").all()
-                            .some((item) => item.name === 'depositary_receipts')
-                    if (!applied) {
-                        database.exec(readFileSync(findMigrationFile(name), 'utf8'))
-                    }
-                    database.exec('COMMIT')
-                } catch (error) {
-                    database.exec('ROLLBACK')
-                    throw error
-                }
-                continue
-            }
-            database.exec(readFileSync(findMigrationFile(name), 'utf8'))
-        }
+        applyMigrations(database)
     } catch (error) {
         database.close()
         throw error
@@ -99,10 +80,38 @@ function findMigrationFile(name: string): string {
     return migrationFile
 }
 
-// 持有写锁后再检查，避免并发启动时重复执行交易表迁移。
-function hasTradeColumn(database: DatabaseSync, name: string): boolean {
-    const columns = database.prepare('PRAGMA table_info(trades)').all() as Array<{ name: string }>
-    return columns.some((column) => column.name === name)
+/**
+ * 按版本顺序升级已打开的账本，持有写锁后检查列约束，避免并发重复迁移。
+ * @param database 由调用方管理生命周期的 SQLite 连接
+ */
+export function applyMigrations(database: DatabaseSync): void {
+    for (const name of migrationNames) {
+        const sql = readFileSync(findMigrationFile(name), 'utf8')
+        const column = name === '003_trade_dividends.sql' ? 'dividend_amount'
+            : name === '005_trade_revisions.sql' ? 'version' : null
+        if (!column && name !== '012_portfolio_history.sql' && name !== '013_nullable_portfolio_weights.sql') {
+            database.exec(sql)
+            continue
+        }
+        database.exec('BEGIN IMMEDIATE')
+        try {
+            const applied = column
+                ? database.prepare('PRAGMA table_info(trades)').all().some((item) => item.name === column)
+                : portfolioMigrationApplied(database, name)
+            if (!applied) database.exec(sql)
+            database.exec('COMMIT')
+        } catch (error) {
+            database.exec('ROLLBACK')
+            throw error
+        }
+    }
+}
+
+// 早期版本已有存托凭证列，但 stock、bond、cash 可能仍带 NOT NULL。
+function portfolioMigrationApplied(database: DatabaseSync, name: string): boolean {
+    const columns = database.prepare('PRAGMA table_info(fund_asset_allocations)').all()
+    if (name === '012_portfolio_history.sql') return columns.some((item) => item.name === 'depositary_receipts')
+    return !columns.some((item) => ['stock', 'bond', 'cash'].includes(String(item.name)) && item.notnull === 1)
 }
 
 declare module 'fastify' {

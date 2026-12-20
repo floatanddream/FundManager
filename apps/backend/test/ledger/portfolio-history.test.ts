@@ -1,8 +1,34 @@
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import { afterEach, expect, test, vi } from 'vitest'
+import { applyMigrations } from '../../src/plugins/database.js'
+import { readPortfolio, writePortfolio } from '../../src/ledger/portfolio-store.js'
 import { build } from '../helper'
 
 afterEach(() => {
     vi.unstubAllEnvs()
+})
+
+test('旧版披露表升级后保留存托凭证，支持补入未披露债券比例的历史报告', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+        db.exec(readFileSync(new URL('../../../../databases/007_portfolio.sql', import.meta.url), 'utf8'))
+        db.exec(`ALTER TABLE fund_asset_allocations ADD COLUMN depositary_receipts REAL;
+            ALTER TABLE fund_stock_holdings ADD COLUMN market TEXT NOT NULL DEFAULT 'CN';
+            INSERT INTO fund_asset_allocations VALUES ('118001', '2026-09-30', 73.88, 0, 6.03, 20.57);`)
+        applyMigrations(db)
+        writePortfolio(db, '118001', {
+            allocations: [{ reportDate: '2025-06-30', stock: 76.97, bond: null, cash: 6.81, depositaryReceipts: 16.64 }],
+            reports: [],
+        })
+        applyMigrations(db)
+        expect(readPortfolio(db, '118001').allocations).toMatchObject([
+            { reportDate: '2026-09-30', bond: 0, depositaryReceipts: 20.57 },
+            { reportDate: '2025-06-30', bond: null, depositaryReceipts: 16.64 },
+        ])
+    } finally {
+        db.close()
+    }
 })
 
 test('保存并读取最近十二期基金披露且不将境外证券关联到A股行业', async () => {
