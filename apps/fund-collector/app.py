@@ -19,8 +19,47 @@ from portfolio import collect_portfolio
 from fund_profile import collect_profile, collect_profile_status
 from fund_history import collect_daily_bars, collect_etfs, collect_events
 
+INDEX_MAP = {
+    "000300": ("沪深300", "sh000300"), "000905": ("中证500", "sh000905"),
+    "000852": ("中证1000", "sh000852"), "000001": ("上证指数", "sh000001"),
+    "399006": ("创业板指", "sz399006"), "000688": ("科创50", "sh000688"),
+    "H11009": ("中证综合债", "H11009"),
+}
+
 
 app = Flask(__name__)
+
+
+@app.get("/v1/indices/<code>")
+def index_history(code: str):
+    """中证按区间请求，新浪返回全量后按日期截取，均包含首尾交易日。"""
+    if code not in INDEX_MAP:
+        return jsonify(message="指数代码暂不支持"), 404
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    try:
+        start = date.fromisoformat(request.args.get("start", "2002-12-31" if code == "H11009" else "1990-01-01"))
+        end = date.fromisoformat(request.args.get("end", today.isoformat()))
+        if start > end or end > today:
+            raise ValueError
+    except ValueError:
+        return jsonify(message="请检查指数行情起止日期"), 400
+    try:
+        if code == "H11009":
+            frame = ak.index_hist_csindex(symbol=code, start_date=start.strftime("%Y%m%d"), end_date=end.strftime("%Y%m%d"))
+            frame = frame.rename(columns={"日期": "date", "收盘": "close"})
+        else:
+            frame = ak.index_zh_daily_sina(symbol=INDEX_MAP[code][1])
+        rows = []
+        for day, close in frame[["date", "close"]].itertuples(index=False, name=None):
+            if start <= day <= end:
+                if not isfinite(close) or close <= 0:
+                    raise UpstreamDataError("指数收盘点位无效")
+                rows.append({"date": day.isoformat(), "close": float(close)})
+        return jsonify(code=code, name=INDEX_MAP[code][0], points=rows)
+    except Exception:
+        app.logger.exception("获取指数 %s 历史行情失败", code)
+        return jsonify(message="指数历史行情暂时无法获取"), 502
+
 
 INTRADAY_ESTIMATE_URL = "https://fundcomapi.eastmoney.com/mm/newCore/FundValuationLast"
 
