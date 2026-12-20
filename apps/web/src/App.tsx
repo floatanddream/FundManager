@@ -103,7 +103,10 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
             )}
             {route.page === 'fundDetail' && (
                 <Suspense fallback={<div className="loading-state" role="status">正在加载基金详情…</div>}>
-                    <FundDetailPage key={route.fundCode} session={session} fundCode={route.fundCode} />
+                    <FundDetailPage key={route.fundCode} session={session} fundCode={route.fundCode}
+                        availableShares={assetData.positions.find((item) => item.fundCode === route.fundCode)?.availableShares}
+                        submitting={tradeMutation.isPending || orderActions.orderSubmitting}
+                        onRecordTrade={recordTrade} onCreateOrder={orderActions.onCreateOrder} />
                 </Suspense>
             )}
             {visitedLedger && (

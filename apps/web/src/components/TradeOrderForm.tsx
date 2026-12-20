@@ -18,7 +18,11 @@ import { isValidDate, isValidDecimal } from '@/lib/trade-form'
 import type { CreateOrder, ConfirmOrder } from '@/components/trade-orders'
 
 /** 提交待确认申购或赎回，基金详情页可复用当前基金信息。 */
-export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundName, availableShares, submitting, onCreate }: {
+export function TradeOrderForm({
+    fundCode: fixedFundCode, fundName: fixedFundName, availableShares, fixedType, submitting, onCreate, onSaved,
+}: {
+    fixedType?: 'buy' | 'sell'
+    onSaved?: () => void
     fundCode?: string
     fundName?: string
     availableShares?: number
@@ -28,7 +32,8 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
     const session = useSession((state) => state.session)
     const queryClient = useQueryClient()
     const id = useId()
-    const [type, setType] = useState<'buy' | 'sell'>('buy')
+    const [selectedType, setType] = useState<'buy' | 'sell'>('buy')
+    const type = fixedType ?? selectedType
     const [fundCode, setFundCode] = useState(fixedFundCode ?? '')
     const [fundName, setFundName] = useState(fixedFundName ?? '')
     const [date, setDate] = useState(localDate())
@@ -111,6 +116,7 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
             setValue('')
             setDate(localDate())
             setExpectedDate('')
+            onSaved?.()
         } catch (failure) {
             setError((failure as ApiFailure).message || '提交交易申请失败。')
         } finally {
@@ -119,8 +125,8 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
     }
 
     return (
-        <form className="space-y-4 rounded-lg border p-4" onSubmit={(event) => void submit(event)}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <form className={fixedType ? 'space-y-4' : 'space-y-4 rounded-lg border p-4'} onSubmit={(event) => void submit(event)}>
+            {!fixedType && <div className="flex flex-wrap items-center justify-between gap-3">
                 <div><strong>记录待确认申请</strong>
                     {type === 'sell' && availableShares !== undefined
                         ? <p className="text-xs text-muted-foreground">当前可用份额 {formatQuantity(availableShares)}</p>
@@ -142,8 +148,9 @@ export function TradeOrderForm({ fundCode: fixedFundCode, fundName: fixedFundNam
                         <RadioGroupItem value="sell" /><span>赎回</span>
                     </Label>
                 </RadioGroup>
-            </div>
-            <fieldset disabled={busy} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            </div>}
+            <fieldset disabled={busy} className={fixedType ? 'grid min-w-0 gap-3 sm:grid-cols-2'
+                : 'grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4'}>
                 {!fixedFundCode ? <>
                     <OrderField id={id + '-code'} label="基金代码">
                         <Input id={id + '-code'} value={fundCode} onChange={(event) => void lookupFund(event.target.value)}

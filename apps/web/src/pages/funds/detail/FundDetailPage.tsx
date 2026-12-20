@@ -4,6 +4,8 @@ import type { FundPerformanceQuery } from '@fundmanager/contracts'
 import { openFundTag, openHeldFund } from '@/app/fund-search'
 import { FundHistoryPanel } from './FundHistoryPanel'
 import { FundMarketChart } from './FundMarketChart'
+import { FundDca } from './FundDca'
+import { FundTradeDialog, type FundTradeActions } from './FundTradeDialog'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,7 +19,7 @@ import { FundPeriodReturns } from './FundPeriodReturns'
 import { FundProfile } from './FundProfile'
 
 /** 展示基金公开资料、阶段表现、走势和当前账本持有状态。 */
-export function FundDetailPage({ session, fundCode }: { session: LedgerSession; fundCode: string }) {
+export function FundDetailPage({ session, fundCode, ...actions }: FundTradeActions & { session: LedgerSession; fundCode: string }) {
     const [selection, setSelection] = useState<FundPerformanceQuery>({ period: '1y', interval: 'day' })
     const detail = useFundDetail(session, fundCode)
     const performance = useFundReturns(session, fundCode)
@@ -52,7 +54,10 @@ export function FundDetailPage({ session, fundCode }: { session: LedgerSession; 
                             {data.holding.isHeld && <Badge className="bg-emerald-500/15 text-emerald-400">已持有</Badge>}
                         </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <FundTradeDialog type="buy" fund={data.basic} status={data.status} {...actions} />
+                        {data.holding.isHeld && <FundTradeDialog type="sell" fund={data.basic} status={data.status} {...actions} />}
+                        {!isMoneyFund && <FundDca key={fundCode} fundCode={fundCode} token={session.token} />}
                         {data.holding.isHeld && <Button variant="outline" onClick={() => openHeldFund(fundCode)}>
                             <Wallet aria-hidden />查看我的持仓
                         </Button>}
