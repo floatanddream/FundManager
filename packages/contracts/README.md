@@ -23,6 +23,7 @@ import type { ApiResponse, PositionResponse, ProfitTrendQuery } from '@fundmanag
 
 | 文件 | 内容 |
 | --- | --- |
+| `asset-analysis.ts` | 当前持仓区间分析的 `AssetAnalysisPeriod`、`AssetAnalysisQuery`、`AssetAnalysisResponse` 和 `AssetAnalysisIssue`。仅 `ready` 返回收益率和回撤数值，覆盖率另取行业接口的 `full` 视图 |
 | `api.ts` | 统一响应信封：`ApiResponse<T>`、`ApiSuccess<T>`、`ApiErrorResponse`（`code` / `errorCode` / `data` / `msg`） |
 | `ledger.ts` | 交易与持仓：`CreateTradeRequest` 四类联合（申购/赎回、现金分红、红利再投）、`TradeResponse`、`TradeListItem`、`EditTradeRequest`、`TradeVersionRequest`、`AssetSummaryResponse`、`PositionResponse`、`PositionDetailResponse`、`ReconciliationRow`、`TradeRevision`、`ProfitHistoryQuery/Row/Response` |
 | `profit-trend.ts` | 走势查询：`TrendPeriod`（today/1w/1m/3m/1y/all/custom）、`TrendInterval`（day/week/month/year）、`ProfitTrendQuery/Point/Response`；基金公开走势 `FundPeriod`、`FundPerformanceQuery/Response`、`FundNavPoint`；盘中回看 `IntradayHistoryPoint/Response` |
