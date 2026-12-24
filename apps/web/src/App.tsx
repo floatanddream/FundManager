@@ -10,6 +10,9 @@ import { prepareLedger, useLedger } from '@/queries/ledger'
 import { useSession, type LedgerSession } from '@/stores/session'
 import './App.css'
 
+const AssetAnalysisPage = lazy(() => import('@/pages/analysis/AssetAnalysisPage')
+    .then((module) => ({ default: module.AssetAnalysisPage })))
+
 const LedgerPage = lazy(() => import('@/pages/LedgerPage')
     .then((module) => ({ default: module.LedgerPage })))
 
@@ -43,7 +46,7 @@ export default function App() {
     async function connect(token: string) {
         const next = { id: crypto.randomUUID(), token }
         await prepareLedger(next, client)
-        if (route.page !== 'funds' && route.page !== 'fundDetail') navigate({ page: 'assets' })
+        if (route.page !== 'funds' && route.page !== 'fundDetail' && route.page !== 'analysis') navigate({ page: 'assets' })
         setSession(next)
     }
 
@@ -56,6 +59,9 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
     const fundQueries = { queryKey: ['ledger', session.id, 'funds'] }
     const marketPage = route.page === 'funds' || route.page === 'fundDetail'
     const fetchingFunds = useIsFetching(fundQueries)
+    const fetchingAnalysis = useIsFetching({ predicate: (query) => query.queryKey[0] === 'ledger'
+        && query.queryKey[1] === session.id && (query.queryKey[2] === 'asset-analysis'
+            || (query.queryKey[2] === 'asset-industries' && query.queryKey[3] === 'full')) })
     // 首次进入账本才加载表单，之后保持挂载以保留未提交的草稿。
     const [visitedLedger, setVisitedLedger] = useState(route.page === 'ledger')
     if (!visitedLedger && route.page === 'ledger') setVisitedLedger(true)
@@ -87,15 +93,20 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
         <AppLayout
             route={route}
             currentPosition={currentPosition}
-            refreshing={marketPage ? fetchingFunds > 0 : refreshing}
+            refreshing={marketPage ? fetchingFunds > 0 : route.page === 'analysis' ? fetchingAnalysis > 0 : refreshing}
             submitting={tradeMutation.isPending || orderActions.orderSubmitting}
-            error={marketPage ? undefined : error}
+            error={marketPage || route.page === 'analysis' ? undefined : error}
             refreshData={() => void (marketPage ? client.invalidateQueries(fundQueries) : refresh())}
             onDisconnect={disconnect}
         >
             {route.page === 'assets'
                 ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} session={session} />
                 : null}
+            {route.page === 'analysis' && (
+                <Suspense fallback={<div className="loading-state" role="status">正在加载持仓分析…</div>}>
+                    <AssetAnalysisPage session={session} />
+                </Suspense>
+            )}
             {route.page === 'funds' && (
                 <Suspense fallback={<div className="loading-state" role="status">正在加载基金查询…</div>}>
                     <FundsPage session={session} />

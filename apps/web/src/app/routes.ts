@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 export type Route =
     | { page: 'assets' }
+    | { page: 'analysis' }
     | { page: 'funds' }
     | { page: 'fundDetail'; fundCode: string }
     | { page: 'ledger' }
@@ -24,6 +25,7 @@ export function useRouteHash() {
 /** 订阅浏览器地址的 hash 变化，供应用切换当前页面。 */
 export function useRoute(): Route {
     const route = useRouteHash().slice(1).split('?')[0]
+    if (route === '/analysis') return { page: 'analysis' }
     if (route === '/funds') return { page: 'funds' }
     if (/^\/funds\/\d{6}$/.test(route)) return { page: 'fundDetail', fundCode: route.slice(-6) }
     if (route.startsWith('/position/')) {

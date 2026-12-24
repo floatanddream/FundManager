@@ -1119,7 +1119,7 @@
     }
 
     .primary-nav {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 5px;
     }
 
@@ -1421,5 +1421,30 @@
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
+    }
+}
+
+.metric-grid.analysis-overview {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.analysis-overview > .metric-primary {
+    grid-column: auto;
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+@media (max-width: 640px) {
+    .metric-grid.analysis-overview {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .analysis-overview > .metric-primary:last-child {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 1px solid var(--border);
+        padding-top: 12px;
     }
 }

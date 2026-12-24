@@ -1,7 +1,7 @@
 import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import type { ReactNode } from 'react'
-import { ArrowLeft, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw, Search } from 'lucide-react'
+import { ArrowLeft, ChartNoAxesCombined, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw, Search } from 'lucide-react'
 import type { PositionResponse } from '@fundmanager/contracts'
 import { navigate, type Route } from '@/app/routes'
 import { IconButton } from '@/components/ui/icon-button'
@@ -12,6 +12,7 @@ const navigation = [
     { page: 'assets', label: '我的资产', icon: LayoutDashboard },
     { page: 'funds', label: '基金查询', icon: Search },
     { page: 'ledger', label: '交易账本', icon: BookOpenText },
+    { page: 'analysis', label: '持仓分析', icon: ChartNoAxesCombined },
 ] as const
 
 /** 集中呈现账本导航、刷新和断开入口，让页面聚焦各自的业务内容。 */
@@ -89,7 +90,9 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                             <h1>{activeLabel}</h1>
                             <p>{route.page === 'position' && currentPosition
                                 ? `${displayedFundName(currentPosition)} · ${currentPosition.fundCode}`
-                                : detail ? route.fundCode : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
+                                : detail ? route.fundCode
+                                : route.page === 'analysis' ? '按确认净值分析当前持有的基金'
+                                : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
                         </div>
                     </div>
                     <div className="topbar-actions">
