@@ -7,7 +7,18 @@ import type {
 } from '@fundmanager/contracts'
 import type { TradeRevision } from '@fundmanager/contracts'
 import type { IntradayEstimate, Quote, Trade } from './types.js'
-import type { IndustryReport } from '@fundmanager/contracts'
+import type { IndustryReport, OverlapView, PortfolioAllocation, StockReport } from '@fundmanager/contracts'
+
+/** 重叠分析所需的本地基金目录和披露。 */
+export interface OverlapReport {
+    fundName: string | null;    //目录中的基金名称(必填，可为空)
+
+    fundType: string | null;    //目录中的基金类型(必填，可为空)
+
+    report: StockReport | null;    //按范围选中的原始持仓报告(必填，可为空)
+
+    allocation: Pick<PortfolioAllocation, 'reportDate' | 'stock' | 'depositaryReceipts'> | null;    //最近资产配置(必填，可为空)
+}
 
 /** 交易创建结果。 */
 export interface TradeCreationResult {
@@ -29,7 +40,8 @@ export interface LedgerStore {
 
     getAllocation(fundCode: string): Allocation | null
 
-    getStockReport(fundCode: string, full: boolean): IndustryReport | null
+    /** 批量读取行业和重叠分析所需的目录、持仓和最近资产配置。 */
+    getOverlapReports(fundCodes: string[], view: OverlapView): Map<string, OverlapReport>
 
     savePortfolio(fundCode: string, data: Portfolio): void
 

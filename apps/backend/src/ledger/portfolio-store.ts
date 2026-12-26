@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Allocation, Portfolio } from '../funds/portfolio.js'
-import type { IndustryReport } from '@fundmanager/contracts'
+import type { OverlapView } from '@fundmanager/contracts'
+import type { OverlapReport } from './store.js'
 
 /** 由账本存储在同一事务中调用，修订同日明细时保留其他报告期。 */
 export function writePortfolio(db: DatabaseSync, code: string, data: Portfolio) {
@@ -72,19 +73,63 @@ export function readPortfolio(db: DatabaseSync, fundCode: string): Portfolio {
     return { allocations, reports: resultReports }
 }
 
-/** 在单一报告日按申万二级分组，未匹配的股票仍计入组合分母。 */
-export function readStockReport(db: DatabaseSync, fundCode: string, full: boolean): IndustryReport | null {
-    const date = db.prepare(`SELECT MAX(report_date) AS day FROM fund_stock_holdings
-        WHERE fund_code = ? AND full_report >= ?`).get(fundCode, Number(full))?.day
-    if (typeof date !== 'string') return null
+/**
+ * 批量读取重叠分析需要的原始持仓，保留缺少行业分类的证券。
+ *
+ * @param db 已完成迁移的本地数据库
+ * @param fundCodes 当前持有的基金代码
+ * @param view 完整报告或最新披露范围
+ * @returns 每只基金的目录、所选报告和最近资产配置
+ */
+export function readOverlapReports(db: DatabaseSync, fundCodes: string[], view: OverlapView): Map<string, OverlapReport> {
+    const result = new Map<string, OverlapReport>()
+    if (!fundCodes.length) return result
+
     const rows = db.prepare(`
-        SELECT industry_name AS name, SUM(weight) AS weight,
-            json_group_array(stock_name || ' ' || stock_code ORDER BY weight DESC) AS stocks
-        FROM fund_stock_holdings JOIN stock_industries USING (stock_code, report_date)
-        WHERE fund_code = ? AND report_date = ? AND market = 'CN' GROUP BY industry_name ORDER BY SUM(weight) DESC
-    `).all(fundCode, date)
-    const industries = rows.map((row) => ({
-        name: String(row.name), weight: Number(row.weight), stocks: JSON.parse(String(row.stocks)) as string[]
-    }))
-    return { fundCode, reportDate: date, industries }
+        SELECT requested.value AS fundCode, f.fund_name AS fundName, f.fund_type AS fundType,
+            a.report_date AS allocationDate, a.stock AS allocationStock, a.depositary_receipts AS depositaryReceipts,
+            h.report_date AS reportDate, h.full_report AS fullReport, h.stock_code AS code,
+            h.stock_name AS name, h.weight, h.market, i.industry_name AS industry
+        FROM json_each(?) AS requested
+        LEFT JOIN funds f ON f.fund_code = requested.value
+        LEFT JOIN fund_asset_allocations a ON a.fund_code = requested.value AND a.report_date = (
+            SELECT MAX(report_date) FROM fund_asset_allocations WHERE fund_code = requested.value
+        )
+        LEFT JOIN fund_stock_holdings h ON h.fund_code = requested.value AND h.report_date = (
+            SELECT MAX(report_date) FROM fund_stock_holdings
+            WHERE fund_code = requested.value AND (? = 0 OR full_report = 1)
+        )
+        LEFT JOIN stock_industries i ON i.stock_code = h.stock_code AND i.report_date = h.report_date AND h.market = 'CN'
+        ORDER BY requested.value, h.weight DESC, h.stock_code
+    `).all(JSON.stringify([...new Set(fundCodes)]), Number(view === 'full'))
+
+    for (const row of rows) {
+        const fundCode = String(row.fundCode)
+        let fund = result.get(fundCode)
+        if (!fund) {
+            fund = {
+                fundName: row.fundName == null ? null : String(row.fundName),
+                fundType: row.fundType == null ? null : String(row.fundType),
+                allocation: row.allocationDate == null ? null : {
+                    reportDate: String(row.allocationDate),
+                    stock: row.allocationStock == null ? null : Number(row.allocationStock),
+                    depositaryReceipts: row.depositaryReceipts == null ? null : Number(row.depositaryReceipts)
+                },
+                report: row.reportDate == null ? null : {
+                    reportDate: String(row.reportDate), full: Boolean(row.fullReport), stocks: []
+                }
+            }
+            result.set(fundCode, fund)
+        }
+        if (fund.report && row.code != null) {
+            fund.report.stocks.push({
+                code: String(row.code),
+                name: String(row.name),
+                weight: Number(row.weight),
+                market: String(row.market) as 'CN' | 'unknown',
+                industry: row.industry == null ? null : String(row.industry)
+            })
+        }
+    }
+    return result
 }

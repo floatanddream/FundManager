@@ -1,4 +1,4 @@
-import { readAllocation, readPortfolio, readStockReport, writePortfolio } from './portfolio-store.js'
+import { readAllocation, readOverlapReports, readPortfolio, writePortfolio } from './portfolio-store.js'
 import type {
     ConfirmTradeOrderRequest,
     CreateTradeOrderRequest,
@@ -231,7 +231,7 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
 
         getPortfolio: (code) => readPortfolio(database, code),
 
-        getStockReport: (code, full) => readStockReport(database, code, full),
+        getOverlapReports: (codes, view) => readOverlapReports(database, codes, view),
 
         savePortfolio(code, data) {
             inTransaction(database, () => writePortfolio(database, code, data))

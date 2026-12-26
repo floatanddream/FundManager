@@ -3,7 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { fetchIndustryReport } from '../funds/industries.js'
 import { calculatePositions } from '../ledger/calculations.js'
 import { authenticateLedger, ledgerNotConfigured } from '../ledger/http.js'
-import { summarizeIndustries, summarizeAllocation } from '../ledger/industries.js'
+import { stockIndustries, summarizeIndustries, summarizeAllocation } from '../ledger/industries.js'
 import { responseSchema, sendFailure, success } from '../response.js'
 
 interface FundRequest {
@@ -86,9 +86,17 @@ async function getAssetIndustries(request: FastifyRequest<{ Querystring: { view?
     const positions = await currentPositions(request, request.ledgerUserId)
     const view = request.query.view ?? 'official'
     const reports = new Map<string, IndustryReport>()
-    for (const { fundCode } of positions) {
-        const report = view === 'official' ? store.getIndustryReport(fundCode) : store.getStockReport(fundCode, view === 'full')
-        if (report) reports.set(fundCode, report)
+    if (view === 'official') {
+        for (const { fundCode } of positions) {
+            const report = store.getIndustryReport(fundCode)
+            if (report) reports.set(fundCode, report)
+        }
+    } else {
+        const holdings = store.getOverlapReports(positions.map(position => position.fundCode), view)
+        for (const [fundCode, holding] of holdings) {
+            const report = stockIndustries(fundCode, holding)
+            if (report) reports.set(fundCode, report)
+        }
     }
     const data = summarizeIndustries(positions, reports)
     return success(data, `已汇总 ${positions.length} 只持有基金的行业分布，识别到 ${data.industries.length} 个行业`)

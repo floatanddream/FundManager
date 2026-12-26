@@ -1,8 +1,25 @@
-import type { LedgerStore } from './store.js'
+import type { LedgerStore, OverlapReport } from './store.js'
+import { unmatchedReason } from './asset-overlap.js'
 import type { AllocationResponse, AssetIndustriesResponse, IndustryReport } from '@fundmanager/contracts'
 import type { Position } from './types.js'
 
 type AssetIndustry = AssetIndustriesResponse['industries'][number]
+
+/** 与重叠分析共用逐只证券的身份判断，缺行业分类仅影响行业覆盖率。 */
+export function stockIndustries(fundCode: string, data: OverlapReport): IndustryReport | null {
+    if (!data.report) return null
+    const groups = new Map<string, Required<IndustryReport['industries'][number]>>()
+    for (const stock of data.report.stocks) {
+        const name = stock.industry
+        if (!name || unmatchedReason(stock, data.fundType, data.fundName ?? '')) continue
+        const group = groups.get(name) ?? { name, weight: 0, stocks: [] as string[] }
+        group.weight += stock.weight
+        group.stocks.push(stock.name + ' ' + stock.code)
+        groups.set(name, group)
+    }
+    const industries = [...groups.values()].sort((a, b) => b.weight - a.weight)
+    return { fundCode, reportDate: data.report.reportDate, industries }
+}
 
 /**
  * 按每只持仓自己的报告期折算行业金额，未披露的基金也计入组合总市值。
