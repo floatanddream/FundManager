@@ -13,6 +13,7 @@ import { formatDate, percentage, profitClass } from '@/lib/format'
 import { useAssetAnalysis } from '@/queries/asset-analysis'
 import { useAssetIndustries } from '@/queries/ledger'
 import type { LedgerSession } from '@/stores/session'
+import { ContributionPanel } from './ContributionPanel'
 
 const issueLabels: Record<AssetAnalysisIssue['reason'], string> = {
     delayed_nav: '净值延迟，使用最近共同确认日',
@@ -145,6 +146,7 @@ export function AssetAnalysisPage({ session }: { session: LedgerSession }) {
                     )}
                 </Alert>
             )}
+            {data?.status === 'ready' && <ContributionPanel data={data} />}
         </>
     )
 }
