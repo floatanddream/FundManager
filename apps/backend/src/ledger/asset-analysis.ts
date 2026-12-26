@@ -1,4 +1,6 @@
-import type { AssetAnalysisIssue, AssetAnalysisPeriod, AssetAnalysisResponse } from '@fundmanager/contracts'
+import type {
+    AnalysisCashFlow, AssetAnalysisIssue, AssetAnalysisPeriod, AssetAnalysisResponse, FundContribution
+} from '@fundmanager/contracts'
 import { applyTradeToPositionBalance } from './calculations.js'
 import { calculateProfitHistory } from './profit-history.js'
 import { getRangeStart } from './profit-trend.js'
@@ -101,24 +103,77 @@ function checkHistory(
     return [...issues.values()]
 }
 
+// 历史行已按账本金额舍入，转回分后再跨日、跨基金相加。
+function cents(amount: number) {
+    return BigInt(Math.round(amount * 100))
+}
+
+function emptyFlow() {
+    return { openingValue: 0n, closingValue: 0n, buyAmount: 0n, sellAmount: 0n, cashDividend: 0n }
+}
+
+function amounts(flow: ReturnType<typeof emptyFlow>): AnalysisCashFlow {
+    return {
+        openingValue: Number(flow.openingValue) / 100,
+        closingValue: Number(flow.closingValue) / 100,
+        buyAmount: Number(flow.buyAmount) / 100,
+        sellAmount: Number(flow.sellAmount) / 100,
+        cashDividend: Number(flow.cashDividend) / 100
+    }
+}
+
+function profit(flow: ReturnType<typeof emptyFlow>) {
+    return Number(flow.closingValue - flow.openingValue - flow.buyAmount + flow.sellAmount + flow.cashDividend) / 100
+}
+
+function returnPercent(unit: number) {
+    return Math.round((unit - 1) * 10_000) / 100 || 0
+}
+
 // 按日汇总市值变动与账本盈亏，未报价的已知休市日保留前次市值。
-function compoundReturns(funds: FundHistory[], baseline: string, end: string) {
+function compoundReturns(funds: FundHistory[], start: string, baseline: string, end: string) {
     const days = new Map<string, { change: bigint; profit: bigint }>()
+    const totals = emptyFlow()
+    const contributions: FundContribution[] = []
     for (const fund of funds) {
         const quotes = [...fund.quotes.values()].filter((quote) => quote.navDate >= baseline && quote.navDate <= end)
         // 缺口已由持仓区间和交易日历核对，期初行只提供市值，不采用跨期盈亏。
         const heldAtBaseline = fund.windows.some((window) => window.start <= baseline && (!window.end || window.end > baseline))
-        const trades = heldAtBaseline ? fund.trades : fund.trades.filter((trade) => trade.date > baseline)
+        // 全部基金均在区间内建仓时，首个基准日的申购也属于本期，排除更早的已清仓流水。
+        const trades = baseline < start && heldAtBaseline ? fund.trades : fund.trades.filter((trade) => trade.date >= start)
         const rows = calculateProfitHistory(trades, quotes, () => false)
+        const flow = emptyFlow()
+        let fundUnit: number | null = null
         let previous = 0n
         for (const row of rows) {
-            const current = BigInt(Math.round(row.value * 100))
+            const current = cents(row.value)
+            if (row.date < start) {
+                flow.openingValue = current
+            } else {
+                flow.buyAmount += cents(row.buyAmount)
+                flow.sellAmount += cents(row.sellAmount)
+                flow.cashDividend += cents(row.cashDividend)
+            }
             const day = days.get(row.date) ?? { change: 0n, profit: 0n }
             day.change += current - previous
-            if (row.date !== baseline && row.dailyProfit !== null) day.profit += BigInt(Math.round(row.dailyProfit * 100))
+            if (row.date !== baseline && row.dailyProfit !== null) {
+                const daily = cents(row.dailyProfit)
+                day.profit += daily
+                if (previous > 0n) fundUnit = (fundUnit ?? 1) * (1 + Number(daily) / Number(previous))
+            }
             days.set(row.date, day)
             previous = current
         }
+        flow.closingValue = previous
+        totals.openingValue += flow.openingValue
+        totals.closingValue += flow.closingValue
+        totals.buyAmount += flow.buyAmount
+        totals.sellAmount += flow.sellAmount
+        totals.cashDividend += flow.cashDividend
+        contributions.push({
+            fundCode: fund.code, fundName: fund.trades.at(-1)!.fundName, ...amounts(flow),
+            profit: profit(flow), returnPercent: fundUnit === null ? null : returnPercent(fundUnit)
+        })
     }
 
     let value = 0n
@@ -134,7 +189,11 @@ function compoundReturns(funds: FundHistory[], baseline: string, end: string) {
         }
         value += day.change
     }
-    return { returnPercent: Math.round((unit - 1) * 10_000) / 100 || 0, maxDrawdown: Math.round(drawdown * 10_000) / 100 || 0 }
+    return {
+        returnPercent: returnPercent(unit), maxDrawdown: Math.round(drawdown * 10_000) / 100 || 0,
+        totalProfit: profit(totals), cashFlow: amounts(totals),
+        contributions: contributions.sort((a, b) => b.profit - a.profit || a.fundCode.localeCompare(b.fundCode))
+    }
 }
 
 /**
@@ -161,7 +220,7 @@ export function calculateAssetAnalysis(
     }))
     const issues: AssetAnalysisIssue[] = []
     const base = { period, fundCount: funds.length, issues }
-    const unavailable = { ...base, returnPercent: null, maxDrawdown: null }
+    const unavailable = { ...base, returnPercent: null, maxDrawdown: null, totalProfit: null, cashFlow: null, contributions: [] as [] }
     if (!funds.length) return { ...unavailable, status: 'empty', baselineDate: null, endDate: null }
 
     const endDate = commonEnd(funds)
@@ -177,7 +236,8 @@ export function calculateAssetAnalysis(
     }
     issues.push(...delayedQuotes(funds, target, tradingDay))
 
-    const baselineDate = findBaseline(funds, getRangeStart(period, endDate), issues)
+    const start = getRangeStart(period, endDate)
+    const baselineDate = findBaseline(funds, start, issues)
     if (baselineDate) {
         for (const fund of funds) issues.push(...checkHistory(fund, baselineDate, endDate, tradingDay))
         if (baselineDate === endDate) issues.push({ reason: 'insufficient_history', fundCode: null, date: null })
@@ -185,5 +245,5 @@ export function calculateAssetAnalysis(
     if (!baselineDate || issues.some((issue) => issue.reason !== 'delayed_nav')) {
         return { ...unavailable, status: 'incomplete', baselineDate, endDate }
     }
-    return { ...base, status: 'ready', baselineDate, endDate, ...compoundReturns(funds, baselineDate, endDate) }
+    return { ...base, status: 'ready', baselineDate, endDate, ...compoundReturns(funds, start, baselineDate, endDate) }
 }

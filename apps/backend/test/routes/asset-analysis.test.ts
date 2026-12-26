@@ -42,7 +42,7 @@ test('持仓分析按认证身份隔离账本，校验周期并保留原单基�
     buy('001557', 1000, 'another-owner')
     assert.deepEqual(await query(), {
         period: '1m', status: 'empty', fundCount: 0, baselineDate: null, endDate: null,
-        returnPercent: null, maxDrawdown: null, issues: []
+        returnPercent: null, maxDrawdown: null, issues: [], totalProfit: null, cashFlow: null, contributions: []
     })
     assert.equal((await app.inject({ url, headers: {} })).statusCode, 401)
     assert.equal((await app.inject({ url: url + '?period=1w', headers })).statusCode, 400)
@@ -69,12 +69,19 @@ test('持仓分析以共同确认日计价，延迟时保留指标，补齐后�
         { navDate: first, nav: 1, source: 'confirmed' },
         { navDate: second, nav: 0.9, source: 'confirmed' }
     ])
-    assert.deepEqual(await query('?period=3m'), {
+    const { contributions, cashFlow, ...summary } = await query('?period=3m')
+    assert.deepEqual(cashFlow, { openingValue: 0, closingValue: 1060, buyAmount: 1000, sellAmount: 0, cashDividend: 0 })
+    assert.deepEqual(contributions.map(row => [row.fundCode, row.profit, row.returnPercent]), [['001557', 80, 10], ['001577', -20, -10]])
+    assert.deepEqual(summary, {
         period: '3m', status: 'ready', fundCount: 2, baselineDate: first, endDate: second,
-        returnPercent: 6, maxDrawdown: 0, issues: [{ reason: 'delayed_nav', fundCode: '001577', date: third }]
+        returnPercent: 6, maxDrawdown: 0, totalProfit: 60, issues: [{ reason: 'delayed_nav', fundCode: '001577', date: third }]
     })
     store.saveNavHistory('001577', [{ navDate: third, nav: 0.8, source: 'confirmed' }])
-    assert.deepEqual(await query('?period=1y'), {
+    const { cashFlow: totals, contributions: rows, ...updated } = await query('?period=1y')
+    assert.equal(totals?.closingValue, 1040)
+    assert.deepEqual(rows.map(row => row.profit), [80, -40])
+    assert.deepEqual(updated, {
+        totalProfit: 40,
         period: '1y', status: 'ready', fundCount: 2, baselineDate: first, endDate: third,
         returnPercent: 4, maxDrawdown: -1.89, issues: []
     })
@@ -88,6 +95,9 @@ test('持仓分析不以成交净值兜底，缺数时保留空值和原因', as
     assert.equal(result.status, 'incomplete')
     assert.equal(result.returnPercent, null)
     assert.equal(result.maxDrawdown, null)
+    assert.equal(result.totalProfit, null)
+    assert.equal(result.cashFlow, null)
+    assert.deepEqual(result.contributions, [])
     assert.deepEqual(result.issues, [{ reason: 'no_common_date', fundCode: '001557', date: first }])
     store.saveNavHistory('001557', [
         { navDate: first, nav: 1, source: 'confirmed' },

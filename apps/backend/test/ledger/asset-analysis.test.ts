@@ -3,10 +3,10 @@ import { calculateAssetAnalysis } from '../../src/ledger/asset-analysis.js'
 import type { Quote, Trade } from '../../src/ledger/types.js'
 
 // 构造确认交易和净值样本。
-function buy(date: string, shares = 1000, nav = 1, fundCode = '000001'): Trade {
+function buy(date: string, shares = 1000, nav = 1, fundCode = '000001', fee = 0): Trade {
     return {
         id: date + fundCode, userId: 'test', createdAt: date, fundCode, fundName: fundCode,
-        date, type: 'buy', shares, nav, fee: 0
+        date, type: 'buy', shares, nav, fee
     }
 }
 
@@ -19,6 +19,42 @@ test('申购按日末现金流计入，复合收益和回撤按期初市值计�
     const history = new Map([['000001', quotes([['2026-12-07', 1], ['2026-12-08', 1.1], ['2026-12-09', 1.045]])]])
     const result = calculateAssetAnalysis(trades, history, '1m', '2026-12-09', '', () => true)
     expect(result).toMatchObject({ status: 'ready', baselineDate: '2026-12-07', returnPercent: 4.5, maxDrawdown: -5 })
+})
+
+test('按期初市值与区间现金流核对两只基金的盈亏贡献', () => {
+    const first = buy('2026-11-09')
+    const second = buy(first.date, 500, 1, '000002')
+    const { userId, fundCode, fundName } = first
+    const trades: Trade[] = [
+        first, second, buy('2026-11-10', 200),
+        { id: 'sell', userId, fundCode, fundName, createdAt: '2026-11-11', date: '2026-11-11', type: 'sell', shares: 300, nav: 1, fee: 0 },
+        { id: 'cash', userId, fundCode, fundName, createdAt: '2026-12-09', date: '2026-12-09', type: 'cash_dividend', dividendAmount: 10 }
+    ]
+    const history = new Map([
+        ['000001', quotes([[first.date, 1], ['2026-11-10', 1], ['2026-11-11', 1], ['2026-12-09', 1.055556]])],
+        ['000002', quotes([[first.date, 1], ['2026-12-09', 0.96]])]
+    ])
+    const result = calculateAssetAnalysis(trades, history, '1m', '2026-12-09', '', () => false)
+    expect(result).toMatchObject({
+        totalProfit: 40, cashFlow: { openingValue: 1500, closingValue: 1430, buyAmount: 200, sellAmount: 300, cashDividend: 10 },
+        contributions: [
+            { fundCode: '000001', openingValue: 1000, closingValue: 950, profit: 60, returnPercent: 6.67 },
+            { fundCode: '000002', profit: -20, returnPercent: -4 }
+        ]
+    })
+})
+
+test('区间内建仓按实付计入首笔手续费，只有建仓日的基金不显示收益率', () => {
+    const first = buy('2026-12-07')
+    const second = buy('2026-12-08', 100, 1, '000002', 0.15)
+    const history = new Map([
+        [first.fundCode, quotes([[first.date, 1], [second.date, 1]])],
+        [second.fundCode, quotes([[second.date, 1]])]
+    ])
+    expect(calculateAssetAnalysis([first, second], history, '1m', second.date, '', () => true)).toMatchObject({
+        totalProfit: -0.15, cashFlow: { openingValue: 0, buyAmount: 1100.15 },
+        contributions: [{ profit: 0, returnPercent: 0 }, { profit: -0.15, returnPercent: null }]
+    })
 })
 
 test('共同日期回退保留延迟基金提示', () => {
@@ -88,7 +124,10 @@ test('无费部分赎回和除息后的两种分红方式均不产生虚假回�
         const nav = trade.type === 'sell' ? 1 : 0.99
         const history = new Map([[first.fundCode, quotes([[first.date, 1], [trade.date, nav]])]])
         expect(calculateAssetAnalysis([first, trade], history, '1m', trade.date, '', () => true))
-            .toMatchObject({ status: 'ready', returnPercent: 0, maxDrawdown: 0 })
+            .toMatchObject({
+                status: 'ready', returnPercent: 0, maxDrawdown: 0, totalProfit: 0,
+                cashFlow: { buyAmount: 1000, cashDividend: trade.type === 'cash_dividend' ? 10 : 0 }
+            })
     }
 })
 

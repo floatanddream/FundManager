@@ -13,6 +13,30 @@ export interface AssetAnalysisIssue {
     date: string | null;    //该原因首次影响的北京日期 YYYY-MM-DD，无法定位时为 null(必填)
 }
 
+/** 以元展示期初、期末市值和期间外部现金流。 */
+export interface AnalysisCashFlow {
+    openingValue: number;    //区间开始前的持仓市值(必填)
+
+    closingValue: number;    //共同截止日持仓市值(必填)
+
+    buyAmount: number;    //申购实付，含手续费(必填)
+
+    sellAmount: number;    //赎回实收，已扣手续费(必填)
+
+    cashDividend: number;    //现金分红，不含红利再投(必填)
+}
+
+/** 贡献金额可加总，单只基金收益率按自身持有日期复合。 */
+export interface FundContribution extends AnalysisCashFlow {
+    fundCode: string;    //基金代码(必填)
+
+    fundName: string;    //账本基金名称(必填)
+
+    profit: number;    //区间盈亏，单位元(必填)
+
+    returnPercent: number | null;    //时间加权收益率百分数，只有建仓日时为 null(必填)
+}
+
 interface AssetAnalysisBase {
     period: AssetAnalysisPeriod;    //实际采用的查询区间(必填)
 
@@ -32,6 +56,12 @@ export type AssetAnalysisResponse = AssetAnalysisBase & ({
     returnPercent: number;    //按日复合的时间加权收益率，2.56 表示 2.56%(必填)
 
     maxDrawdown: number;    //同一收益曲线的区间最大回撤，百分数，非正值(必填)
+
+    totalProfit: number;    //当前持有基金合计区间盈亏，单位元(必填)
+
+    cashFlow: AnalysisCashFlow;    //组合市值与现金流合计(必填)
+
+    contributions: FundContribution[];    //按贡献金额降序排列(必填)
 } | {
     status: 'empty' | 'incomplete';    //无当前持仓或计算依据不足(必填)
 
@@ -42,4 +72,10 @@ export type AssetAnalysisResponse = AssetAnalysisBase & ({
     returnPercent: null;    //缺少计算依据时不以零代替收益率(必填)
 
     maxDrawdown: null;    //缺少计算依据时不以零代替回撤(必填)
+
+    totalProfit: null;    //不可计算区间盈亏(必填)
+
+    cashFlow: null;    //不可核对完整现金流(必填)
+
+    contributions: [];    //无可展示的分项(必填)
 })
