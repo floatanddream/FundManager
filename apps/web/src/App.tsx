@@ -61,7 +61,7 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
     const fetchingFunds = useIsFetching(fundQueries)
     const fetchingAnalysis = useIsFetching({ predicate: (query) => query.queryKey[0] === 'ledger'
         && query.queryKey[1] === session.id && (query.queryKey[2] === 'asset-analysis'
-            || (query.queryKey[2] === 'asset-industries' && query.queryKey[3] === 'full')) })
+            || query.queryKey[2] === 'asset-industries' || query.queryKey[2] === 'asset-overlap') })
     // 首次进入账本才加载表单，之后保持挂载以保留未提交的草稿。
     const [visitedLedger, setVisitedLedger] = useState(route.page === 'ledger')
     if (!visitedLedger && route.page === 'ledger') setVisitedLedger(true)
