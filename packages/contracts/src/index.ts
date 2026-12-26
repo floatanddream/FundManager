@@ -1,4 +1,5 @@
 export type * from './asset-analysis.js'
+export type * from './asset-overlap.js'
 export type * from './fund-disclosure.js'
 export type * from './fund-portfolio.js'
 export type * from './fund-analysis.js'
