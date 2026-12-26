@@ -80,6 +80,7 @@ test('穿透只用所选报告，未匹配股票保留在分母，现金与股�
     vi.stubGlobal('fetch', async () => new Response(null, { status: 503 }))
     const app = await build()
     const fundCode = '001577'
+    await app.catalogStore.upsertFunds([{ fundCode, fundName: '示例基金', fundType: '股票型', pinyin: null, pinyinAbbr: null }])
     const purchase = await app.inject({
         url: '/api/trades', method: 'POST', headers,
         payload: { fundCode, fundName: '示例基金', type: 'buy', date: '2026-12-10', shares: 1000, nav: 1, fee: 0 }
