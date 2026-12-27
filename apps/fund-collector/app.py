@@ -239,10 +239,14 @@ def parse_performance_number(value: object) -> float | None:
 
 
 def collect_intraday_estimate(fund_code: str) -> dict[str, str | float] | None:
+    return collect_intraday_batch([fund_code])[fund_code]
+
+
+def collect_intraday_batch(codes: list[str]) -> dict[str, dict | None]:
     response = requests.get(
         INTRADAY_ESTIMATE_URL,
         params={
-            "FCODES": fund_code,
+            "FCODES": ",".join(codes),
             "FIELDS": "FCODE,GSZZL,GZTIME,GSZ",
         },
         timeout=10,
@@ -255,7 +259,11 @@ def collect_intraday_estimate(fund_code: str) -> dict[str, str | float] | None:
     if not all(isinstance(item, dict) for item in rows):
         raise ValueError("估值数据格式无效")
 
-    row = next((item for item in rows if item.get("FCODE") == fund_code), None)
+    by_code = {item.get("FCODE"): item for item in rows}
+    return {code: parse_intraday_row(code, by_code.get(code)) for code in codes}
+
+
+def parse_intraday_row(fund_code: str, row: dict | None) -> dict[str, str | float] | None:
     if row is None or row.get("GZTIME") is None or row.get("GSZ") is None or row.get("GSZZL") is None:
         return None
 
