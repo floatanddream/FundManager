@@ -19,18 +19,18 @@ test('今日估算使用前日确认基准，确认后替换估值，切换粒�
     vi.stubEnv('FUND_LEDGER_USER_ID', 'trend-user')
     vi.stubEnv('FUND_LEDGER_TOKEN', 'trend-test')
     vi.stubEnv('FUND_NAV_COLLECTOR_URL', 'http://collector.test')
-    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'))
+    vi.setSystemTime(new Date('2026-12-11T05:47:00.000Z'))
     const quotes = [
         { fundCode, navDate: '2026-12-10', nav: 1.1 },
         { fundCode, navDate: tradeDate, nav: 1.24 }
     ]
     const estimates = [
-        { fundCode, tradeDate, estimatedAt: '2026-12-11T05:30:00.000Z', nav: 1.2, changePercent: 9.09 },
+        { fundCode, tradeDate, estimatedAt: '2026-12-11T05:43:00.000Z', nav: 1.2, changePercent: 9.09 },
         { fundCode, tradeDate, estimatedAt: '2026-12-11T05:45:00.000Z', nav: 1.25, changePercent: 13.64 }
     ]
     vi.stubGlobal('fetch', async (url: URL) => {
         if (url.pathname.endsWith('/confirmed-nav')) return Response.json({ quote: quotes.shift() })
-        return Response.json({ estimate: estimates.shift() })
+        return Response.json({ estimates: { [fundCode]: estimates.shift() } })
     })
     const app = await build()
     const trend = async (query: string): Promise<ProfitTrendResponse> => {

@@ -40,10 +40,7 @@ export function buildAlertSummary(
     const estimateStatus = context.market === 'unknown' ? 'calendarUnavailable' : context.market === 'closed' ? 'marketClosed'
         : !estimate ? 'missingEstimate' : valid ? 'available' : 'staleEstimate'
     // 估值日已有确认净值时仍需查更早的净值，避免使用当日净值计算日涨跌幅。
-    const previous = valid ? store.getNavHistory(fundCode, '0000-01-01', 2)
-        .filter((quote) => quote.navDate < estimate.tradeDate).at(-1) : undefined
-    const previousNav = valid && confirmed && confirmed.navDate < estimate.tradeDate
-        && (!previous || confirmed.navDate > previous.navDate) ? confirmed : previous
+    const previousNav = valid && context.previousDay ? store.getNavOnDate(fundCode, context.previousDay) : null
     const dailyChangePercent = valid && previousNav ? (estimate.nav / previousNav.nav - 1) * 100 : null
     const rules = store.alerts.list(userId, fundCode).map((rule) => {
         let pauseReason: AlertPauseReason | null = null

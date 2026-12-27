@@ -1,7 +1,9 @@
 import fp from 'fastify-plugin'
+import { alertTradingDays } from '../ledger/alert-context.js'
 import { backfillNavHistory } from '../funds/nav-history.js'
-import { getHeldFundCodes, syncConfirmedNavs } from '../funds/confirmed-nav-sync.js'
+import { syncConfirmedNavs } from '../funds/confirmed-nav-sync.js'
 import { syncIntradayEstimates } from '../funds/intraday-estimates.js'
+import { fetchNavHistory } from '../funds/nav-collector.js'
 import { fetchTradingDays, getBeijingDateTime, isTradingDay } from '../funds/trading-calendar.js'
 
 const tickInterval = 60_000
@@ -19,6 +21,9 @@ export default fp(async (fastify) => {
     let historyDue = true
     let historyRetries = 0
     let retryAfter = 0
+    let intradayRetryAfter = 0
+    let intradayFailures = 0
+    const previousNavRetry = new Map<string, number>()
 
     fastify.addHook('onResponse', async (request, reply) => {
         if (reply.statusCode >= 300 || request.method === 'GET') return
@@ -84,7 +89,7 @@ export default fp(async (fastify) => {
             }
             const targetDate = await findLatestTradingDate(collectorUrl, date, includeToday, controller.signal)
             if (targetDate && !controller.signal.aborted) {
-                await syncConfirmedNavs({ store, userId, collectorUrl, targetDate, signal: controller.signal, log: fastify.log })
+                await syncConfirmedNavs({ store, collectorUrl, targetDate, signal: controller.signal, log: fastify.log })
             }
             await runHistory(collectorUrl, userId, store, controller.signal)
         } catch (error) {
@@ -119,12 +124,19 @@ export default fp(async (fastify) => {
             if (isConfirmedNavSyncTime(beijing.hour, beijing.minute) && slot !== lastConfirmedSlot) {
                 lastConfirmedSlot = slot
                 historyDue = true
-                await runConfirmedSlot(collectorUrl, userId, store, beijing.date, beijing.hour, controller.signal)
+                await runConfirmedSlot(collectorUrl, store, beijing.date, beijing.hour, controller.signal)
             }
 
-            if (!controller.signal.aborted && isIntradaySyncTime(beijing.hour, beijing.minute) && slot !== lastIntradaySlot) {
+            const intradayDue = isIntradaySyncTime(beijing.hour, beijing.minute) && slot !== lastIntradaySlot
+            const retryDue = intradayRetryAfter > 0 && Date.now() >= intradayRetryAfter
+            if (!controller.signal.aborted && isMarketSession(beijing.hour, beijing.minute)
+                && (intradayDue || retryDue) && Date.now() >= intradayRetryAfter) {
                 lastIntradaySlot = slot
-                await runIntradaySlot(collectorUrl, userId, store, beijing.date, controller.signal)
+                const failed = await runIntradaySlot(collectorUrl, store, beijing.date, controller.signal)
+                intradayFailures = failed ? intradayFailures + 1 : 0
+                // 调度器按整分钟唤醒，按本轮所在分钟计算下一次重试，避免网络耗时多推迟一分钟。
+                const minuteStart = Math.floor(Date.now() / tickInterval) * tickInterval
+                intradayRetryAfter = failed ? minuteStart + [1, 3, 5][Math.min(intradayFailures - 1, 2)] * tickInterval : 0
             }
             if (historyDue || (retryAfter && Date.now() >= retryAfter)) {
                 await runHistory(collectorUrl, userId, store, controller.signal)
@@ -160,7 +172,6 @@ export default fp(async (fastify) => {
 
     async function runConfirmedSlot(
         collectorUrl: string,
-        userId: string,
         store: NonNullable<typeof fastify.ledgerStore>,
         today: string,
         hour: number,
@@ -184,29 +195,50 @@ export default fp(async (fastify) => {
         if (signal.aborted) {
             return
         }
-        await syncConfirmedNavs({ store, userId, collectorUrl, targetDate, signal, log: fastify.log })
+        await syncConfirmedNavs({ store, collectorUrl, targetDate, signal, log: fastify.log })
     }
 
     async function runIntradaySlot(
         collectorUrl: string,
-        userId: string,
         store: NonNullable<typeof fastify.ledgerStore>,
         tradeDate: string,
         signal: AbortSignal
-    ): Promise<void> {
-        const tradingDay = await isTradingDay(collectorUrl, tradeDate, signal)
+    ): Promise<boolean> {
+        const { trading: tradingDay, previousDay } = await alertTradingDays(collectorUrl, tradeDate, signal)
         if (tradingDay === null) {
             fastify.log.warn({ tradeDate }, '交易日历不可用，跳过本次盘中估值同步')
-            return
+            return false
         }
         if (!tradingDay) {
-            return
+            return false
         }
         if (signal.aborted) {
-            return
+            return false
         }
-        const fundCodes = getHeldFundCodes(store, userId, tradeDate)
-        await syncIntradayEstimates(store, collectorUrl, fundCodes, tradeDate, signal, fastify.log)
+        const { held, intraday, daily } = store.getMonitoringFunds()
+        const fundCodes = [...new Set([...held, ...intraday])].filter((code) => /^\d{6}$/.test(code))
+        if (previousDay) {
+            for (const fundCode of new Set(daily)) {
+                if (signal.aborted) break
+                if (!/^\d{6}$/.test(fundCode) || store.getNavOnDate(fundCode, previousDay)) continue
+                const key = `${tradeDate}:${fundCode}`
+                if (Date.now() < (previousNavRetry.get(key) ?? 0)) continue
+                previousNavRetry.set(key, Date.now() + 30 * 60_000)
+                try {
+                    const quotes = await fetchNavHistory(collectorUrl, fundCode, previousDay, previousDay, signal)
+                    if (!signal.aborted && quotes.length) {
+                        store.saveNavHistory(fundCode, quotes.map(({ nav, navDate }) => ({ nav, navDate, source: 'confirmed' })))
+                        previousNavRetry.delete(key)
+                    }
+                } catch (error) {
+                    if (!signal.aborted) fastify.log.warn({ err: error, fundCode, previousDay }, '上一确认净值补齐失败，稍后重试')
+                }
+            }
+        }
+        for (const key of previousNavRetry.keys()) {
+            if (!key.startsWith(`${tradeDate}:`)) previousNavRetry.delete(key)
+        }
+        return syncIntradayEstimates(store, collectorUrl, fundCodes, tradeDate, signal, fastify.log, previousDay)
     }
 
     // 分年查找最近交易日。新年日历未录入时，仍可补查已覆盖的上一年末。
@@ -262,6 +294,11 @@ export function isIntradaySyncTime(hour: number, minute: number): boolean {
     if (minute % 5 !== 0) {
         return false
     }
+    return isMarketSession(hour, minute)
+}
+
+// 重试也限制在交易时段内。
+function isMarketSession(hour: number, minute: number): boolean {
     const minutes = hour * 60 + minute
     return minutes >= 9 * 60 + 30 && minutes <= 11 * 60 + 30
         || minutes >= 13 * 60 && minutes <= 15 * 60

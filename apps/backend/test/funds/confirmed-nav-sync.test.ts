@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, test, vi } from 'vitest'
-import type { LedgerStore } from '../../src/ledger/store.js'
+import { DatabaseSync } from 'node:sqlite'
+import { createSqliteLedgerStore } from '../../src/ledger/sqlite-store.js'
+import { applyMigrations } from '../../src/plugins/database.js'
 import { getBeijingDateTime, getBeijingDate, isTradingDay } from '../../src/funds/trading-calendar.js'
 import { syncConfirmedNavs } from '../../src/funds/confirmed-nav-sync.js'
 import { isConfirmedNavSyncTime, isIntradaySyncTime } from '../../src/plugins/confirmed-nav-sync.js'
@@ -36,40 +38,22 @@ test('已覆盖年份的周末没有交易日', async () => {
     assert.equal(await isTradingDay('http://collector.test', '2026-12-12'), false)
 })
 
-test('批量同步保留未达目标的旧净值并跳过已达日期基金', async () => {
-    const saveConfirmedNav = vi.fn(() => true)
-    const trades = [
-        {
-            fundCode: '000001', fundName: '基金甲', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0,
-            createdAt: '2026-12-10T00:00:00.000Z'
-        },
-        {
-            fundCode: '000002', fundName: '基金乙', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0,
-            createdAt: '2026-12-10T00:00:00.000Z'
-        },
-        {
-            fundCode: '000003', fundName: '基金丙', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0,
-            createdAt: '2026-12-10T00:00:00.000Z'
-        },
-        {
-            fundCode: '000003', fundName: '基金丙', type: 'sell', date: '2026-12-11', shares: 10, nav: 1, fee: 0,
-            createdAt: '2026-12-11T00:00:00.000Z'
-        },
-        {
-            fundCode: '000004', fundName: '基金丁', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0,
-            createdAt: '2026-12-10T00:00:00.000Z'
-        }
-    ]
-    const store = {
-        getLedgerData: () => ({
-            trades,
-            quotes: new Map([
-                ['000002', { nav: 1.1, navDate: '2026-12-12', source: 'confirmed' }],
-                ['000004', { nav: 1.1, navDate: '2026-12-10', source: 'confirmed' }]
-            ])
-        }),
-        saveConfirmedNav
-    } as unknown as LedgerStore
+test('跨账本同步持仓和日涨跌规则，跳过清仓及已达目标的基金', async ({ onTestFinished }) => {
+    const db = new DatabaseSync(':memory:')
+    onTestFinished(() => db.close())
+    applyMigrations(db)
+    const store = createSqliteLedgerStore(db)
+    const buy = { fundName: '基金', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0 } as const
+    store.createTrade('a', { ...buy, fundCode: '000001' })
+    store.createTrade('b', { ...buy, fundCode: '000002' })
+    store.createTrade('b', { ...buy, fundCode: '000003' })
+    store.createTrade('b', { ...buy, fundCode: '000003', type: 'sell', date: '2026-12-11' })
+    for (const fundCode of ['000001', '000004']) {
+        store.alerts.create('b', { fundCode, condition: 'dailyRise', threshold: 3 }, { now: new Date(), validSince: null })
+    }
+    store.saveConfirmedNav('000002', { nav: 1.1, navDate: '2026-12-12', source: 'confirmed' })
+    store.saveConfirmedNav('000004', { nav: 1.1, navDate: '2026-12-10', source: 'confirmed' })
+    const saveConfirmedNav = vi.spyOn(store, 'saveConfirmedNav')
     const savedCodes: string[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
         const url = String(input)
@@ -83,7 +67,6 @@ test('批量同步保留未达目标的旧净值并跳过已达日期基金', as
 
     const result = await syncConfirmedNavs({
         store,
-        userId: 'user-1',
         collectorUrl: 'http://collector.test',
         targetDate: '2026-12-11',
         signal: new AbortController().signal,
@@ -96,18 +79,12 @@ test('批量同步保留未达目标的旧净值并跳过已达日期基金', as
     assert.deepEqual(result, { updated: 1, unchanged: 0, skipped: 1, noData: 1, failed: 0 })
 })
 
-test('网络失败后按一、三分钟间隔各重试一次', async () => {
-    const saveConfirmedNav = vi.fn(() => true)
-    const store = {
-        getLedgerData: () => ({
-            trades: [{
-                fundCode: '123456', fundName: '基金', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0,
-                createdAt: '2026-12-10T00:00:00.000Z'
-            }],
-            quotes: new Map()
-        }),
-        saveConfirmedNav
-    } as unknown as LedgerStore
+test('网络失败后按一、三分钟间隔各重试一次', async ({ onTestFinished }) => {
+    const db = new DatabaseSync(':memory:')
+    onTestFinished(() => db.close())
+    applyMigrations(db)
+    const store = createSqliteLedgerStore(db)
+    store.createTrade('a', { fundCode: '123456', fundName: '基金', type: 'buy', date: '2026-12-10', shares: 10, nav: 1, fee: 0 })
     const fetchMock = vi.fn()
         .mockRejectedValueOnce(new TypeError('fetch failed'))
         .mockRejectedValueOnce(new TypeError('fetch failed'))
@@ -117,7 +94,6 @@ test('网络失败后按一、三分钟间隔各重试一次', async () => {
 
     const result = await syncConfirmedNavs({
         store,
-        userId: 'user-1',
         collectorUrl: 'http://collector.test',
         targetDate: '2026-12-12',
         signal: new AbortController().signal,

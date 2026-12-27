@@ -1,6 +1,6 @@
 import type { AlertContext } from '../ledger/alert-context.js'
 import type { LedgerStore } from '../ledger/store.js'
-import { getBeijingDate } from './trading-calendar.js'
+import { acceptEstimate } from '../alerts/process-market.js'
 import { fetchEstimate } from './intraday-estimates.js'
 
 type RefreshResult = 'updated' | 'unchanged' | 'missing' | 'stale' | 'cached'
@@ -56,13 +56,6 @@ async function readAndSaveEstimate(
 ): Promise<RefreshResult> {
     const quote = await fetchEstimate(collectorUrl, fundCode, new AbortController().signal)
     if (!quote) return 'missing'
-    const instant = new Date(quote.estimatedAt)
-    // 采集跨过整分钟时，返回的有效报价可能晚于请求开始时间。fetchEstimate 已排除未来报价。
-    if (!context.validSince || quote.tradeDate !== getBeijingDate(context.now) || instant < context.validSince) return 'stale'
-    const latest = store.getLastEstimate(fundCode)
-    if (latest && latest.estimatedAt >= quote.estimatedAt) {
-        return latest.estimatedAt === quote.estimatedAt ? 'unchanged' : 'stale'
-    }
-    store.saveIntradayEstimate(quote)
-    return 'updated'
+    if (!context.validSince || quote.estimatedAt < context.validSince.toISOString()) return 'stale'
+    return acceptEstimate(store, quote, new Date(), context.previousDay).status
 }

@@ -1,4 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify'
+import { acceptConfirmedNav } from '../alerts/process-market.js'
 import { calculatePositions } from '../ledger/calculations.js'
 import type { LedgerStore } from '../ledger/store.js'
 import { fetchConfirmedNav, isRetryableConfirmedNavError, type CollectedFundNav } from './nav-collector.js'
@@ -17,8 +18,6 @@ export interface ConfirmedNavSyncResult {
 
 interface SyncConfirmedNavsOptions {
     store: LedgerStore;    //账本存储实例(必填)
-
-    userId: string;    //当前配置账本的用户编号(必填)
 
     collectorUrl: string;    //采集服务地址(必填)
 
@@ -64,12 +63,12 @@ export async function syncSingleConfirmedNav(
     if (signal?.aborted) {
         return { status: 'no_data', quote: null }
     }
-    const updated = store.saveConfirmedNav(fundCode, { nav: quote.nav, navDate: quote.navDate, source: 'confirmed' })
+    const { updated } = acceptConfirmedNav(store, fundCode, { nav: quote.nav, navDate: quote.navDate, source: 'confirmed' }, new Date())
     return { status: updated ? 'updated' : 'unchanged', quote }
 }
 
 /**
- * 同步当前配置账本中仍持有的基金确认净值。
+ * 合并各账本持仓和日涨跌幅规则，为下一交易日准备确认净值。
  *
  * @remarks 每只基金失败后独立记录；仅目标日期或更新日期的净值会入库，旧日期等待下一轮。
  * @param options 当前账本、采集地址、目标净值日和取消信号
@@ -77,18 +76,18 @@ export async function syncSingleConfirmedNav(
  */
 export async function syncConfirmedNavs(options: SyncConfirmedNavsOptions): Promise<ConfirmedNavSyncResult> {
     const result: ConfirmedNavSyncResult = { updated: 0, unchanged: 0, skipped: 0, noData: 0, failed: 0 }
-    const { store, userId, collectorUrl, targetDate, signal, log } = options
+    const { store, collectorUrl, targetDate, signal, log } = options
     const delay = options.delay ?? waitForRetry
-    const { trades, quotes } = store.getLedgerData(userId)
+    const { held, daily } = store.getMonitoringFunds()
     const retryQueues: string[][] = [[], []]
-    for (const { fundCode, shares } of calculatePositions(trades, quotes)) {
+    for (const fundCode of new Set([...held, ...daily])) {
         if (signal.aborted) {
             break
         }
-        if (!/^\d{6}$/.test(fundCode) || shares <= 0) {
+        if (!/^\d{6}$/.test(fundCode)) {
             continue
         }
-        if ((quotes.get(fundCode)?.navDate ?? '') >= targetDate) {
+        if (store.getNavHistory(fundCode, targetDate, 1).length) {
             result.skipped += 1
             continue
         }

@@ -8,19 +8,46 @@ afterEach(() => {
     vi.useRealTimers()
 })
 
+test('批量估值按代码去重，前一批失败后仍处理下一批', async () => {
+    vi.setSystemTime(new Date('2026-12-11T05:47:00.000Z'))
+    const batches: string[][] = []
+    vi.stubGlobal('fetch', async (_url: URL, options: RequestInit) => {
+        const { fundCodes } = JSON.parse(String(options.body)) as { fundCodes: string[] }
+        batches.push(fundCodes)
+        if (batches.length === 1) return new Response(null, { status: 502 })
+        return Response.json({
+            estimates: {
+                '000051': {
+                    fundCode: '000051', tradeDate: '2026-12-11', estimatedAt: '2026-12-11T05:45:00.000Z',
+                    nav: 1.25, changePercent: 3
+                }
+            }
+        })
+    })
+    const app = await build()
+    const { syncIntradayEstimates } = await import('../../src/funds/intraday-estimates.js')
+    const codes = Array.from({ length: 51 }, (_, index) => String(index + 1).padStart(6, '0'))
+    const failed = await syncIntradayEstimates(
+        app.ledgerStore, 'http://collector.test', [...codes, codes[0]], '2026-12-11', new AbortController().signal, app.log
+    )
+    assert.equal(failed, true)
+    assert.deepEqual(batches.map((batch) => batch.length), [50, 1])
+    assert.equal(app.ledgerStore.getLastEstimate('000051')?.nav, 1.25)
+})
+
 test('持仓使用最新盘中预估，确认净值发布后只展示确认结果', async () => {
     vi.stubEnv('FUND_LEDGER_USER_ID', 'estimate-test-user')
     vi.stubEnv('FUND_LEDGER_TOKEN', 'estimate-test-token')
     vi.stubEnv('FUND_NAV_COLLECTOR_URL', 'http://fund-collector.test')
-    vi.setSystemTime(new Date('2026-12-11T06:00:00.000Z'))
+    vi.setSystemTime(new Date('2026-12-11T05:47:00.000Z'))
 
     const fundCode = '001577'
     const tradeDate = '2026-12-11'
-    const estimate = { fundCode, tradeDate, estimatedAt: '2026-12-11T05:30:00.000Z', nav: 1.2, changePercent: 2 }
+    const estimate = { fundCode, tradeDate, estimatedAt: '2026-12-11T05:43:00.000Z', nav: 1.2, changePercent: 2 }
     const latest = { ...estimate, estimatedAt: '2026-12-11T05:45:00.000Z', nav: 1.25, changePercent: 3 }
     const estimates = [estimate, latest, null]
     vi.stubGlobal('fetch', async (url: URL | string) => {
-        if (String(url).endsWith('/intraday-estimate')) return Response.json({ estimate: estimates.shift() })
+        if (String(url).endsWith('/intraday-estimates')) return Response.json({ estimates: { [fundCode]: estimates.shift() } })
         if (String(url).endsWith('/confirmed-nav')) return Response.json({ quote: { fundCode, navDate: tradeDate, nav: 1.24 } })
         return new Response('var r = [["001577","JS","嘉实低价策略股票"]];')
     })
