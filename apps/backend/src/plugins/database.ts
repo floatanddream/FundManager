@@ -25,7 +25,8 @@ const migrationNames = [
     '011_indices.sql',
     '012_portfolio_history.sql',
     '013_nullable_portfolio_weights.sql',
-    '014_alert_rules.sql'
+    '014_alert_rules.sql',
+    '015_alert_notifications.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */

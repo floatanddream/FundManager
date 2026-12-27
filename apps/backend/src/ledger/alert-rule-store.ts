@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AlertBaseline, AlertRule, CreateAlertRuleRequest, UpdateAlertRuleRequest } from '@fundmanager/contracts'
 import { getBeijingDateTime } from '../funds/trading-calendar.js'
+import type { AlertStateStore } from './alert-state-store.js'
 
 /** 由后端根据交易日历和时效策略提供，不接受客户端传入的行情或时间。 */
 interface WriteContext {
@@ -11,6 +12,10 @@ interface WriteContext {
 }
 
 export interface AlertRuleStore {
+    fundName(userId: string, fundCode: string): string
+
+    enabledForFund(fundCode: string): { userId: string; rule: AlertRule }[]
+
     list(userId: string, fundCode?: string): AlertRule[]
 
     create(userId: string, input: CreateAlertRuleRequest, context: WriteContext): AlertRule
@@ -27,13 +32,15 @@ export class AlertBaselineUnavailableError extends Error {
 }
 
 const selectRules = `
-    SELECT id, fund_code AS fundCode, condition, threshold, frequency, enabled,
+    SELECT user_id AS userId, id, fund_code AS fundCode, condition, threshold, frequency, enabled,
            baseline_nav AS baselineNav, baseline_at AS baselineAt, effective_after AS effectiveAfter,
            created_at AS createdAt, updated_at AS updatedAt
-    FROM alert_rules WHERE user_id = ?
+    FROM alert_rules
 `
 
 type RuleRow = Omit<AlertRule, 'baseline' | 'enabled'> & {
+    userId: string;    //所属账本，仅用于内部匹配(必填)
+
     enabled: number;    //SQLite 整数开关(必填)
 
     baselineNav: number | null;    //锁定估值(必填，可为空)
@@ -42,7 +49,7 @@ type RuleRow = Omit<AlertRule, 'baseline' | 'enabled'> & {
 }
 
 function toRule(row: RuleRow): AlertRule {
-    const { enabled, baselineNav, baselineAt, ...rule } = row
+    const { userId, enabled, baselineNav, baselineAt, ...rule } = row
     const baseline = baselineNav !== null && baselineAt ? { nav: baselineNav, estimatedAt: baselineAt } : null
     return { ...rule, enabled: enabled === 1, baseline }
 }
@@ -61,12 +68,31 @@ function lockBaseline(database: DatabaseSync, code: string, context: WriteContex
 }
 
 /** 使用账本连接的即时写事务，避免读取基准后被其他写入覆盖。 */
-export function createAlertRuleStore(database: DatabaseSync, transaction: <T>(write: () => T) => T): AlertRuleStore {
+export function createAlertRuleStore(
+    database: DatabaseSync, transaction: <T>(write: () => T) => T, states: AlertStateStore
+): AlertRuleStore {
     return {
+        fundName(userId, fundCode) {
+            const catalog = database.prepare('SELECT fund_name FROM funds WHERE fund_code = ?').get(fundCode)
+            if (catalog) return String(catalog.fund_name)
+            const trade = database.prepare(`
+                SELECT fund_name FROM trades WHERE user_id = ? AND fund_code = ? AND voided = 0
+                ORDER BY trade_date DESC, rowid DESC LIMIT 1
+            `).get(userId, fundCode)
+            return String(trade?.fund_name ?? fundCode)
+        },
+
         list(userId, fundCode) {
-            const query = selectRules + (fundCode === undefined ? '' : ' AND fund_code = ?') + ' ORDER BY created_at, id'
+            const filter = fundCode === undefined ? '' : ' AND fund_code = ?'
+            const query = selectRules + ' WHERE user_id = ?' + filter + ' ORDER BY created_at, id'
             const args = fundCode === undefined ? [userId] : [userId, fundCode]
             return (database.prepare(query).all(...args) as unknown as RuleRow[]).map(toRule)
+        },
+
+        enabledForFund(fundCode) {
+            const query = selectRules + ' WHERE enabled = 1 AND fund_code = ?'
+            const rows = database.prepare(query).all(fundCode) as unknown as RuleRow[]
+            return rows.map((row) => ({ userId: row.userId, rule: toRule(row) }))
         },
 
         create(userId, input, context) {
@@ -91,7 +117,7 @@ export function createAlertRuleStore(database: DatabaseSync, transaction: <T>(wr
 
         update(userId, id, patch, context) {
             return transaction(() => {
-                const row = database.prepare(selectRules + ' AND id = ?').get(userId, id) as RuleRow | undefined
+                const row = database.prepare(selectRules + ' WHERE user_id = ? AND id = ?').get(userId, id) as RuleRow | undefined
                 if (!row) return null
                 const rule = toRule(row)
                 if (patch.resetBaseline && !rule.baseline) throw new Error('仅相对涨跌幅规则支持重设基准')
@@ -101,7 +127,9 @@ export function createAlertRuleStore(database: DatabaseSync, transaction: <T>(wr
                     || baseline?.nav !== rule.baseline?.nav
                 if (!changed && enabled === rule.enabled && frequency === rule.frequency) return rule
                 const updatedAt = context.now.toISOString()
-                const effectiveAfter = changed || (enabled && !rule.enabled) ? updatedAt : rule.effectiveAfter
+                const reset = changed || (enabled && !rule.enabled)
+                const effectiveAfter = reset ? updatedAt : rule.effectiveAfter
+                if (reset) states.reset(userId, id)
                 database.prepare(`
                     UPDATE alert_rules SET enabled = ?, threshold = ?, frequency = ?, baseline_nav = ?,
                         baseline_at = ?, effective_after = ?, updated_at = ? WHERE user_id = ? AND id = ?

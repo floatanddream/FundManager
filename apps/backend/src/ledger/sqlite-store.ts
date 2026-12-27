@@ -1,4 +1,6 @@
 import { createAlertRuleStore } from './alert-rule-store.js'
+import { createAlertStateStore } from './alert-state-store.js'
+import { createAlertNotificationStore } from './alert-notification-store.js'
 import { readAllocation, readOverlapReports, readPortfolio, writePortfolio } from './portfolio-store.js'
 import type {
     ConfirmTradeOrderRequest,
@@ -123,8 +125,44 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
         ON CONFLICT (fund_code, nav_date) DO UPDATE SET unit_nav = excluded.unit_nav
         WHERE fund_navs.unit_nav <> excluded.unit_nav
     `)
+    const alertStates = createAlertStateStore(database)
     return {
-        alerts: createAlertRuleStore(database, (write) => inTransaction(database, write)),
+        alerts: createAlertRuleStore(database, (write) => inTransaction(database, write), alertStates),
+
+        alertStates,
+
+        notifications: createAlertNotificationStore(database),
+
+        marketTransaction: (write) => inTransaction(database, write),
+
+        getMonitoringFunds() {
+            // 先按账本判断剩余份额，再合并公共行情请求。分红再投增加份额，现金分红不改变份额。
+            const positions = database.prepare(`
+                SELECT DISTINCT fund_code FROM trades
+                WHERE voided = 0 AND shares IS NOT NULL
+                GROUP BY user_id, fund_code
+                HAVING SUM(CASE WHEN trade_type = 'sell' THEN -1 ELSE 1 END * ROUND(shares * 1000000)) > 0
+            `).all()
+            const rules = database.prepare(`
+                SELECT fund_code, MAX(condition IN ('dailyDrop', 'dailyRise')) AS daily
+                FROM alert_rules WHERE enabled = 1 AND condition <> 'holdingLoss' GROUP BY fund_code
+            `).all()
+            return {
+                held: positions.map((row) => String(row.fund_code)).filter((code) => /^\d{6}$/.test(code)),
+                intraday: rules.map((row) => String(row.fund_code)),
+                daily: rules.filter((row) => row.daily).map((row) => String(row.fund_code))
+            }
+        },
+
+        getNavOnDate(fundCode, date) {
+            const row = database.prepare(`
+                SELECT nav_date, unit_nav AS nav, 0 AS priority FROM fund_navs WHERE fund_code = ? AND nav_date = ?
+                UNION ALL
+                SELECT nav_date, unit_nav AS nav, 1 AS priority FROM fund_latest_quotes WHERE fund_code = ? AND nav_date = ?
+                ORDER BY priority LIMIT 1
+            `).get(fundCode, date, fundCode, date) as QuoteRow | undefined
+            return row ? { navDate: row.nav_date, nav: row.nav, source: 'confirmed' } : null
+        },
 
         listTrades(userId, fundCode) {
             return readTrades(database, userId, fundCode, true)

@@ -1,4 +1,6 @@
 import type { AlertRuleStore } from './alert-rule-store.js'
+import type { AlertStateStore } from './alert-state-store.js'
+import type { AlertNotificationStore } from './alert-notification-store.js'
 import type { Allocation, Portfolio } from '../funds/portfolio.js'
 import type {
     CreateTradeRequest,
@@ -37,7 +39,17 @@ export interface LedgerData {
 
 /** 账本数据存储接口。 */
 export interface LedgerStore {
+    getMonitoringFunds(): { held: string[]; intraday: string[]; daily: string[] }
+
+    getNavOnDate(fundCode: string, date: string): Quote | null
+
+    marketTransaction<T>(write: () => T): T
+
     alerts: AlertRuleStore;    //按账本隔离的预警设置(必填)
+
+    alertStates: AlertStateStore;    //规则的持久化触线及冷却状态(必填)
+
+    notifications: AlertNotificationStore;    //触发快照与已读记录(必填)
 
     getPortfolio(fundCode: string): Portfolio
 
