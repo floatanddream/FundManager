@@ -31,7 +31,7 @@ test('同步多只持仓时，采集失败不阻塞其他基金，重试期间�
     })
     const delays: number[] = []
     const result = await syncIndustryReports({
-        store, userId: 'industry-sync', collectorUrl: 'http://collector.test', signal: new AbortController().signal,
+        store, collectorUrl: 'http://collector.test', signal: new AbortController().signal,
         log: app.log,
         delay: async (milliseconds) => {
             delays.push(milliseconds)

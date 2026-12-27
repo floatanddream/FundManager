@@ -2,7 +2,6 @@ import fp from 'fastify-plugin'
 import { getBeijingDate } from '../funds/trading-calendar.js'
 import { syncIndustryReports } from '../funds/industry-sync.js'
 import { createPortfolioSync } from '../funds/portfolio-sync.js'
-import { getHeldFundCodes } from '../funds/confirmed-nav-sync.js'
 
 declare module 'fastify' {
     interface FastifyInstance {
@@ -64,9 +63,8 @@ export default fp(async (fastify) => {
     async function runSync(): Promise<void> {
         if (closed || running || !requested) return
         const collectorUrl = process.env.FUND_NAV_COLLECTOR_URL?.trim()
-        const userId = process.env.FUND_LEDGER_USER_ID
         const store = fastify.ledgerStore
-        if (!collectorUrl || !userId || !store) return
+        if (!collectorUrl || !store) return
 
         const syncMissingOnly = onlyMissing
         requested = false
@@ -76,11 +74,11 @@ export default fp(async (fastify) => {
         controller = currentController
         try {
             const official = syncIndustryReports({
-                store, userId, collectorUrl, signal: currentController.signal, log: fastify.log,
+                store, collectorUrl, signal: currentController.signal, log: fastify.log,
                 onlyMissing: syncMissingOnly
             })
             const syncPortfolios = async () => {
-                for (const code of getHeldFundCodes(store, userId)) {
+                for (const code of store.getMonitoringFunds().held) {
                     if (closed) return
                     await portfolios.refresh(code)
                 }

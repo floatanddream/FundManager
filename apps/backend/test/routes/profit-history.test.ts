@@ -35,7 +35,7 @@ async function ledger(missingDate?: string) {
         return response.json().data
     }
     const sync = async () => {
-        const retry = await backfillNavHistory(app.ledgerStore, 'history-user', 'http://collector', '2026-12-11',
+        const retry = await backfillNavHistory(app.ledgerStore, 'http://collector', '2026-12-11',
             new AbortController().signal, app.log)
         assert.equal(retry, false)
     }

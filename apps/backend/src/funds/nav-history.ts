@@ -42,7 +42,6 @@ export function knownTradingDay(date: string): boolean | null {
  * 检查有效流水涉及的基金，按首笔交易和已有净值定位缺失区间。
  *
  * @param store 账本存储
- * @param userId 当前账本用户
  * @param url 采集器地址
  * @param end 最近应当已公布净值的日期
  * @param signal 关闭时停止发起请求和写入
@@ -50,17 +49,32 @@ export function knownTradingDay(date: string): boolean | null {
  * @returns 是否有请求失败需要短期重试，尚未发布的净值留待下一轮
  */
 export async function backfillNavHistory(
-    store: LedgerStore, userId: string, url: string, end: string, signal: AbortSignal, log: FastifyBaseLogger
+    store: LedgerStore, url: string, end: string, signal: AbortSignal, log: FastifyBaseLogger
 ): Promise<boolean> {
-    const { trades, quotes } = store.getLedgerData(userId)
-    const closed = new Set(calculatePositions(trades, quotes).filter((position) => position.shares === 0)
-        .map((position) => position.fundCode))
-    const ranges = new Map<string, { start: string; last: string }>()
+    const ranges = new Map<string, { start: string; end: string }>()
     let earliest = end
-    for (const { fundCode, date } of trades) {
-        if (!/^\d{6}$/.test(fundCode) || date > end) continue
-        ranges.set(fundCode, { start: ranges.get(fundCode)?.start ?? date, last: date })
-        if (date < earliest) earliest = date
+    for (const userId of store.listTradingLedgerIds()) {
+        const { trades, quotes } = store.getLedgerData(userId)
+        const held = new Set(calculatePositions(trades, quotes).filter((position) => position.shares > 0)
+            .map((position) => position.fundCode))
+        const ledgerRanges = new Map<string, { start: string; last: string }>()
+        for (const { fundCode, date } of trades) {
+            if (!/^\d{6}$/.test(fundCode) || date > end) continue
+            const range = ledgerRanges.get(fundCode)
+            ledgerRanges.set(fundCode, {
+                start: range && range.start < date ? range.start : date,
+                last: range && range.last > date ? range.last : date
+            })
+        }
+        for (const [code, range] of ledgerRanges) {
+            const previous = ranges.get(code)
+            const last = held.has(code) ? end : range.last
+            ranges.set(code, {
+                start: previous && previous.start < range.start ? previous.start : range.start,
+                end: previous && previous.end > last ? previous.end : last
+            })
+            if (range.start < earliest) earliest = range.start
+        }
     }
     if (!ranges.size) return false
 
@@ -81,19 +95,18 @@ export async function backfillNavHistory(
             break
         }
     }
-    for (const [code, { start, last }] of ranges) {
+    for (const [code, { start, end: rangeEnd }] of ranges) {
         if (signal.aborted) break
         const existing = new Set(store.getNavHistory(code, start).map((quote) => quote.navDate))
         let firstMissing = ''
         let lastMissing = ''
-        for (let time = Date.parse(start); time <= through; time += 86_400_000) {
+        for (let time = Date.parse(start); time <= Date.parse(rangeEnd); time += 86_400_000) {
             const day = new Date(time).toISOString().slice(0, 10)
             if (!isHistoryTradingDay(day)) continue
             if (!existing.has(day)) {
                 firstMissing ||= day
                 lastMissing = day
             }
-            if (closed.has(code) && day >= last) break
         }
         if (!firstMissing) continue
         try {

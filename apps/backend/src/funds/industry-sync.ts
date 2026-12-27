@@ -2,12 +2,9 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { LedgerStore } from '../ledger/store.js'
 import type { IndustryReport } from '@fundmanager/contracts'
 import { fetchIndustryReport } from './industries.js'
-import { getHeldFundCodes } from './confirmed-nav-sync.js'
 
 interface SyncIndustryReportsOptions {
     store: LedgerStore;    //账本持久化接口(必填)
-
-    userId: string;    //当前使用的账本编号(必填)
 
     collectorUrl: string;    //采集服务地址(必填)
 
@@ -21,7 +18,7 @@ interface SyncIndustryReportsOptions {
 }
 
 /**
- * 同步当前账本持有基金的最新行业报告，单只基金失败时继续处理其余基金。
+ * 同步各账本持有基金的最新行业报告，单只基金失败时继续处理其余基金。
  *
  * @param options 当前账本、采集器地址、取消信号和日志记录器
  * @returns 新增或更新报告数量、无披露数量及最终失败数量
@@ -37,8 +34,8 @@ export async function syncIndustryReports(options: SyncIndustryReportsOptions): 
 }> {
     const result = { updated: 0, unchanged: 0, noData: 0, failed: 0 }
     const delay = options.delay ?? waitForRetry
-    const { store, userId, collectorUrl, signal, onlyMissing, log } = options
-    let queue = getHeldFundCodes(store, userId).filter((code) => !onlyMissing || !store.getIndustryReport(code))
+    const { store, collectorUrl, signal, onlyMissing, log } = options
+    let queue = store.getMonitoringFunds().held.filter((code) => !onlyMissing || !store.getIndustryReport(code))
     for (const wait of [0, 60_000, 180_000]) {
         if (!queue.length || signal.aborted) break
         if (wait) await delay(wait, signal)

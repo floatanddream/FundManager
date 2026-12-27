@@ -136,6 +136,11 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
 
         marketTransaction: (write) => inTransaction(database, write),
 
+        listTradingLedgerIds() {
+            return database.prepare('SELECT DISTINCT user_id FROM trades WHERE voided = 0')
+                .all().map((row) => String(row.user_id))
+        },
+
         getMonitoringFunds() {
             // 先按账本判断剩余份额，再合并公共行情请求。分红再投增加份额，现金分红不改变份额。
             const positions = database.prepare(`

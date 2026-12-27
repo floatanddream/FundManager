@@ -39,6 +39,9 @@ export interface LedgerData {
 
 /** 账本数据存储接口。 */
 export interface LedgerStore {
+    /** 列出有交易记录的账本，供公共行情任务汇总需求。 */
+    listTradingLedgerIds(): string[]
+
     getMonitoringFunds(): { held: string[]; intraday: string[]; daily: string[] }
 
     getNavOnDate(fundCode: string, date: string): Quote | null

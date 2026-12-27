@@ -1,6 +1,5 @@
 import type { FastifyBaseLogger } from 'fastify'
 import { acceptConfirmedNav } from '../alerts/process-market.js'
-import { calculatePositions } from '../ledger/calculations.js'
 import type { LedgerStore } from '../ledger/store.js'
 import { fetchConfirmedNav, isRetryableConfirmedNavError, type CollectedFundNav } from './nav-collector.js'
 
@@ -165,22 +164,6 @@ export async function syncConfirmedNavs(options: SyncConfirmedNavsOptions): Prom
             return false
         }
     }
-}
-
-/**
- * 返回配置账本中仍持有且代码为六位数字的基金代码。
- *
- * @param store 账本存储实例
- * @param userId 当前配置账本的用户编号
- * @param skipConfirmedDate 跳过已达到该确认净值日期的基金，可省略
- * @returns 去重后的基金代码列表
- */
-export function getHeldFundCodes(store: LedgerStore, userId: string, skipConfirmedDate?: string): string[] {
-    const { trades, quotes } = store.getLedgerData(userId)
-    return calculatePositions(trades, quotes)
-        .filter((position) => position.shares > 0 && /^\d{6}$/.test(position.fundCode)
-            && (!skipConfirmedDate || (quotes.get(position.fundCode)?.navDate ?? '') < skipConfirmedDate))
-        .map((position) => position.fundCode)
 }
 
 // 按给定间隔等待，服务关闭时立即中止。
