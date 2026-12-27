@@ -1,4 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { syncIntradayEstimates } from '../../src/funds/intraday-estimates.js'
 import { build } from '../helper'
 
 const fundCode = '011609'
@@ -22,7 +23,7 @@ async function setup() {
     vi.setSystemTime(new Date(tradeDate + 'T02:00:10Z'))
     const fetchQuote = vi.fn(async () => Response.json({ estimate: quote }))
     vi.stubGlobal('fetch', async (url: URL) => String(url).includes('/trading-days')
-        ? Response.json({ dates: [tradeDate] }) : fetchQuote())
+        ? Response.json({ dates: ['2026-12-24', tradeDate] }) : fetchQuote())
     const app = await build()
     await app.catalogStore.upsertFunds([{ fundCode, fundName, fundType: '联接', pinyin: null, pinyinAbbr: null }])
     const refresh = () => app.inject({ method: 'POST', url: fund + '/refresh', headers })
@@ -31,6 +32,25 @@ async function setup() {
     })
     return { app, refresh, create, fetchQuote }
 }
+
+test('手动刷新后定时采集返回同一报价，只匹配一次开启的规则', async () => {
+    const { app, refresh, create, fetchQuote } = await setup()
+    await create('navBelow', 1.6)
+    vi.setSystemTime(new Date(tradeDate + 'T02:01:10Z'))
+    const estimate = { ...quote, nav: 1.6, estimatedAt: tradeDate + 'T02:01:00.000Z' }
+    fetchQuote.mockResolvedValueOnce(Response.json({ estimate }))
+    expect((await refresh()).json().data.status).toBe('updated')
+    fetchQuote.mockResolvedValueOnce(Response.json({ estimates: { [fundCode]: estimate } }))
+    const failed = await syncIntradayEstimates(
+        app.ledgerStore, 'http://alerts.test', [fundCode], tradeDate, new AbortController().signal, app.log, '2026-12-24'
+    )
+    expect(failed).toBe(false)
+    const history = await app.inject({ url: '/api/alerts/history', headers })
+    expect(history.json().data).toMatchObject({
+        total: 1, items: [{ fundCode, fundName, actualValue: 1.6, threshold: 1.6, marketTime: estimate.estimatedAt, readAt: null }]
+    })
+    expect((await app.inject({ url: rules, headers })).json().data[0].enabled).toBe(false)
+})
 
 test('未持有基金可并发刷新，后续刷新不改相对预警基准，换账本只共享行情', async () => {
     const { app, refresh, create, fetchQuote } = await setup()
