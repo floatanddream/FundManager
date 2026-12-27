@@ -8,16 +8,18 @@ function key(session: LedgerSession) {
 }
 
 /** 未读数只查询已保存消息，页面关闭抽屉时仍定期更新。 */
-export function useAlertUnread(session: LedgerSession) {
+export function useAlertUnread(session: LedgerSession, connected: boolean) {
     return useQuery({
         queryKey: [...key(session), 'unread'],
         queryFn: ({ signal }) => getAlertUnread(session.token, signal),
-        refetchInterval: 30_000,
+        refetchInterval: connected ? false : 30_000,
     })
 }
 
 /** 抽屉打开后按基金与未读条件读取消息。 */
-export function useAlertHistory(session: LedgerSession, fundCode: string, unreadOnly: boolean, open: boolean) {
+export function useAlertHistory(
+    session: LedgerSession, fundCode: string, unreadOnly: boolean, open: boolean, connected: boolean,
+) {
     return useInfiniteQuery({
         queryKey: [...key(session), 'history', fundCode, unreadOnly],
         queryFn: ({ pageParam, signal }) => getAlertHistory(session.token, {
@@ -26,7 +28,7 @@ export function useAlertHistory(session: LedgerSession, fundCode: string, unread
         initialPageParam: 1,
         getNextPageParam: (last) => last.page * last.pageSize < last.total ? last.page + 1 : undefined,
         enabled: open,
-        refetchInterval: open ? 30_000 : false,
+        refetchInterval: open && !connected ? 30_000 : false,
         staleTime: 30_000,
         refetchOnWindowFocus: false,
     })
