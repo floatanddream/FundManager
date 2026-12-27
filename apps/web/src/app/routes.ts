@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
 export type Route =
+    | { page: 'login' }
+    | { page: 'register' }
+    | { page: 'settings'; tab: 'account' | 'security' | 'devices' }
     | { page: 'assets' }
     | { page: 'analysis' }
     | { page: 'funds' }
@@ -26,6 +29,11 @@ export function useRouteHash() {
 /** 订阅浏览器地址的 hash 变化，供应用切换当前页面。 */
 export function useRoute(): Route {
     const route = useRouteHash().slice(1).split('?')[0]
+    if (route === '/login') return { page: 'login' }
+    if (route === '/register') return { page: 'register' }
+    if (route === '/settings/account') return { page: 'settings', tab: 'account' }
+    if (route === '/settings/security') return { page: 'settings', tab: 'security' }
+    if (route === '/settings/devices') return { page: 'settings', tab: 'devices' }
     if (route === '/analysis') return { page: 'analysis' }
     if (route === '/funds') return { page: 'funds' }
     if (route === '/alerts') return { page: 'alerts' }
@@ -39,6 +47,10 @@ export function useRoute(): Route {
 
 /** 将页面和基金代码写入 hash，使前进和后退可以恢复页面。 */
 export function navigate(route: Route) {
+    if (route.page === 'settings') {
+        window.location.hash = '/settings/' + route.tab
+        return
+    }
     if (route.page === 'alerts' && route.fundCode) {
         window.location.hash = '/alerts/' + encodeURIComponent(route.fundCode)
         return
