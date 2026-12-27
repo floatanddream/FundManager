@@ -29,6 +29,21 @@ const buy: Trade = {
 }
 
 describe('预警条件判断', () => {
+    test('连续估值先达到日跌幅再达到指定净值，相对跌幅使用创建基准', () => {
+        const daily = rule('dailyDrop', 3)
+        const absolute = rule('navBelow', 1.6)
+        const relative = rule('relativeDrop', 3)
+        relative.baseline = { nav: 1.64, estimatedAt: '2026-12-25T01:55:00.000Z' }
+        const at = (nav: number): MarketEvent => ({ ...estimate, estimate: { ...estimate.estimate, nav } })
+
+        expect(evaluateAlert(daily, at(1.62)).status).toBe('unmatched')
+        expect(evaluateAlert(daily, at(1.603))).toMatchObject({ status: 'matched', baseline: 1.653 })
+        expect(evaluateAlert(absolute, at(1.603)).status).toBe('unmatched')
+        expect(evaluateAlert(absolute, at(1.6)).status).toBe('matched')
+        expect(evaluateAlert(relative, at(1.6))).toMatchObject({ status: 'unmatched', baseline: 1.64 })
+        expect(evaluateAlert(relative, at(1.59)).status).toBe('matched')
+    })
+
     test('绝对净值和日涨跌幅包含等值，日涨跌幅使用上一确认净值', () => {
         expect(evaluateAlert(rule('navBelow', 1.6), estimate).status).toBe('matched')
         expect(evaluateAlert(rule('navAbove', 1.6), estimate).status).toBe('matched')

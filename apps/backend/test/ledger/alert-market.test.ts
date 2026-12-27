@@ -19,6 +19,17 @@ function setup() {
     return createSqliteLedgerStore(db)
 }
 
+test('持仓和盘中规则分别决定监测范围，清仓及关闭规则后退出', () => {
+    const store = setup()
+    store.createTrade('a', { fundCode, fundName: '基金', type: 'buy', date: yesterday, shares: 100, nav: 1, fee: 0 })
+    const rule = store.alerts.create('b', { fundCode, condition: 'navBelow', threshold: 1.6 }, context)
+    expect(store.getMonitoringFunds()).toEqual({ held: [fundCode], intraday: [fundCode], daily: [] })
+    store.createTrade('a', { fundCode, fundName: '基金', type: 'sell', date: tradeDate, shares: 100, nav: 1, fee: 0 })
+    expect(store.getMonitoringFunds()).toEqual({ held: [], intraday: [fundCode], daily: [] })
+    store.alerts.update('b', rule.id, { enabled: false }, context)
+    expect(store.getMonitoringFunds()).toEqual({ held: [], intraday: [], daily: [] })
+})
+
 test('同一报价按账本判断，修改阈值前的报价不重放，关闭最后一条规则后退出监测', () => {
     const store = setup()
     const first = store.alerts.create('a', { fundCode, condition: 'navBelow', threshold: 1.6 }, context)
@@ -58,6 +69,9 @@ test('两账本持仓成本分别计算，只在新净值日判断，重复同�
         })
         store.alerts.create(userId, { fundCode, condition: 'holdingLoss', threshold: 10 }, context)
     }
+    store.saveConfirmedNav(fundCode, { navDate: yesterday, nav: 0.94, source: 'confirmed' })
+    acceptEstimate(store, { ...estimate, nav: 0.9 }, now, yesterday)
+    expect(store.notifications.unreadCount('a')).toBe(0)
     const quote = { navDate: tradeDate, nav: 0.9, source: 'confirmed' as const }
     const evening = new Date(tradeDate + 'T13:00:00Z')
     const { decisions } = acceptConfirmedNav(store, fundCode, quote, evening)
