@@ -1,3 +1,4 @@
+export type * from './auth.js'
 export type * from './asset-analysis.js'
 export type * from './asset-overlap.js'
 export type * from './fund-disclosure.js'
