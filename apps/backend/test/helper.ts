@@ -14,9 +14,11 @@ function config() {
 }
 
 /** 为每个测试使用内存账本，并在测试结束时恢复原有数据库配置。 */
-async function build() {
+async function build(sharedMemoryId?: string) {
     const previousDbPath = process.env.FUND_LEDGER_DB_PATH
-    process.env.FUND_LEDGER_DB_PATH = ':memory:'
+    process.env.FUND_LEDGER_DB_PATH = sharedMemoryId
+        ? 'file:' + encodeURIComponent(sharedMemoryId) + '?mode=memory&cache=shared'
+        : ':memory:'
 
     let app
     try {
