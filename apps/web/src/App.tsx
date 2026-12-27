@@ -25,6 +25,9 @@ const FundDetailPage = lazy(() => import('@/pages/funds/detail/FundDetailPage')
 const PositionPage = lazy(() => import('@/pages/position/PositionPage')
     .then((module) => ({ default: module.PositionPage })))
 
+const AlertsPage = lazy(() => import('@/pages/alerts/AlertsPage')
+    .then((module) => ({ default: module.AlertsPage })))
+
 const emptyAssets: AssetSummaryResponse = {
     positions: [],
     totalValue: 0,
@@ -46,7 +49,8 @@ export default function App() {
     async function connect(token: string) {
         const next = { id: crypto.randomUUID(), token }
         await prepareLedger(next, client)
-        if (route.page !== 'funds' && route.page !== 'fundDetail' && route.page !== 'analysis') navigate({ page: 'assets' })
+        if (route.page !== 'funds' && route.page !== 'fundDetail' && route.page !== 'analysis'
+            && route.page !== 'alerts') navigate({ page: 'assets' })
         setSession(next)
     }
 
@@ -59,6 +63,8 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
     const fundQueries = { queryKey: ['ledger', session.id, 'funds'] }
     const marketPage = route.page === 'funds' || route.page === 'fundDetail'
     const fetchingFunds = useIsFetching(fundQueries)
+    const alertQueries = { queryKey: ['ledger', session.id, 'alerts'] }
+    const fetchingAlerts = useIsFetching(alertQueries)
     const fetchingAnalysis = useIsFetching({ predicate: (query) => query.queryKey[0] === 'ledger'
         && query.queryKey[1] === session.id && (query.queryKey[2] === 'asset-analysis'
             || query.queryKey[2] === 'asset-industries' || query.queryKey[2] === 'asset-overlap') })
@@ -93,9 +99,10 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
         <AppLayout
             route={route}
             currentPosition={currentPosition}
-            refreshing={marketPage ? fetchingFunds > 0 : route.page === 'analysis' ? fetchingAnalysis > 0 : refreshing}
+            refreshing={marketPage ? fetchingFunds > 0 : route.page === 'analysis' ? fetchingAnalysis > 0
+                : route.page === 'alerts' ? fetchingAlerts > 0 || assets.isFetching : refreshing}
             submitting={tradeMutation.isPending || orderActions.orderSubmitting}
-            error={marketPage || route.page === 'analysis' ? undefined : error}
+            error={marketPage || route.page === 'analysis' || route.page === 'alerts' ? undefined : error}
             refreshData={() => void (marketPage ? client.invalidateQueries(fundQueries) : refresh())}
             onDisconnect={disconnect}
         >
@@ -105,6 +112,11 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
             {route.page === 'analysis' && (
                 <Suspense fallback={<div className="loading-state" role="status">正在加载持仓分析…</div>}>
                     <AssetAnalysisPage session={session} />
+                </Suspense>
+            )}
+            {route.page === 'alerts' && (
+                <Suspense fallback={<div className="loading-state" role="status">正在加载预警设置…</div>}>
+                    <AlertsPage session={session} fundCode={route.fundCode} positions={assetData.positions} />
                 </Suspense>
             )}
             {route.page === 'funds' && (

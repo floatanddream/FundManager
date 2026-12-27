@@ -6,6 +6,7 @@ export type Route =
     | { page: 'funds' }
     | { page: 'fundDetail'; fundCode: string }
     | { page: 'ledger' }
+    | { page: 'alerts'; fundCode?: string }
     | { page: 'position'; fundCode: string }
 
 function readHash() {
@@ -27,6 +28,8 @@ export function useRoute(): Route {
     const route = useRouteHash().slice(1).split('?')[0]
     if (route === '/analysis') return { page: 'analysis' }
     if (route === '/funds') return { page: 'funds' }
+    if (route === '/alerts') return { page: 'alerts' }
+    if (/^\/alerts\/\d{6}$/.test(route)) return { page: 'alerts', fundCode: route.slice(-6) }
     if (/^\/funds\/\d{6}$/.test(route)) return { page: 'fundDetail', fundCode: route.slice(-6) }
     if (route.startsWith('/position/')) {
         return { page: 'position', fundCode: decodeURIComponent(route.slice('/position/'.length)) }
@@ -36,6 +39,10 @@ export function useRoute(): Route {
 
 /** 将页面和基金代码写入 hash，使前进和后退可以恢复页面。 */
 export function navigate(route: Route) {
+    if (route.page === 'alerts' && route.fundCode) {
+        window.location.hash = '/alerts/' + encodeURIComponent(route.fundCode)
+        return
+    }
     if (route.page === 'fundDetail') {
         window.location.hash = '/funds/' + route.fundCode
         return

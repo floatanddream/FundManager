@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ArrowUpRight, ChevronDown, Wallet } from 'lucide-react'
+import { ArrowUpRight, BellRing, ChevronDown, Wallet } from 'lucide-react'
+import { navigate } from '@/app/routes'
 import type { FundPerformanceQuery } from '@fundmanager/contracts'
 import { openFundTag, openHeldFund } from '@/app/fund-search'
 import { FundHistoryPanel } from './FundHistoryPanel'
@@ -59,6 +60,9 @@ export function FundDetailPage({ session, fundCode, ...actions }: FundTradeActio
                         <FundTradeDialog type="buy" fund={data.basic} status={data.status} {...actions} />
                         {data.holding.isHeld && <FundTradeDialog type="sell" fund={data.basic} status={data.status} {...actions} />}
                         {!isMoneyFund && <FundDca key={fundCode} fundCode={fundCode} token={session.token} />}
+                        <Button variant="outline" onClick={() => navigate({ page: 'alerts', fundCode })}>
+                            <BellRing aria-hidden />预警设置
+                        </Button>
                         {data.holding.isHeld && <Button variant="outline" onClick={() => openHeldFund(fundCode)}>
                             <Wallet aria-hidden />查看我的持仓
                         </Button>}

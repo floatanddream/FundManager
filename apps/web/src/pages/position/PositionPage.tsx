@@ -25,7 +25,8 @@ import { ReconciliationDialog } from '@/pages/position/ReconciliationDialog'
 import { PositionProfitTrend } from './PositionProfitTrend'
 import { FundPerformance } from '@/components/fund/FundPerformance'
 import { openFundDetail } from '@/app/fund-search'
-import { FileChartColumn } from 'lucide-react'
+import { BellRing, FileChartColumn } from 'lucide-react'
+import { navigate } from '@/app/routes'
 import { IntradayHistory } from './IntradayHistory'
 import { PositionProfitHistory } from '@/pages/position/PositionProfitHistory'
 import { LedgerFilters } from '@/components/LedgerFilters'
@@ -126,6 +127,9 @@ export function PositionPage({
                         />
                         <Button variant="outline" onClick={() => openFundDetail(activePosition.fundCode)}>
                             <FileChartColumn aria-hidden />基金详情
+                        </Button>
+                        <Button variant="outline" onClick={() => navigate({ page: 'alerts', fundCode: activePosition.fundCode })}>
+                            <BellRing aria-hidden />预警设置
                         </Button>
                         <Button onClick={onOpenLedger}><BookOpenText aria-hidden="true" />查看交易账本</Button>
                         <ReconciliationDialog fundCode={activePosition.fundCode} />

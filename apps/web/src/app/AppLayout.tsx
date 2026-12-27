@@ -1,7 +1,7 @@
 import { Sidebar, SidebarHeader, SidebarContent, SidebarFooter } from '@/components/ui/sidebar'
 import { Button } from '@/components/ui/button'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ChartNoAxesCombined, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw, Search } from 'lucide-react'
+import { ArrowLeft, BellRing, ChartNoAxesCombined, BookOpenText, Landmark, LayoutDashboard, LogOut, RefreshCw, Search } from 'lucide-react'
 import type { PositionResponse } from '@fundmanager/contracts'
 import { navigate, type Route } from '@/app/routes'
 import { IconButton } from '@/components/ui/icon-button'
@@ -13,6 +13,7 @@ const navigation = [
     { page: 'funds', label: '基金查询', icon: Search },
     { page: 'ledger', label: '交易账本', icon: BookOpenText },
     { page: 'analysis', label: '持仓分析', icon: ChartNoAxesCombined },
+    { page: 'alerts', label: '预警设置', icon: BellRing },
 ] as const
 
 /** 集中呈现账本导航、刷新和断开入口，让页面聚焦各自的业务内容。 */
@@ -92,6 +93,7 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                                 ? `${displayedFundName(currentPosition)} · ${currentPosition.fundCode}`
                                 : detail ? route.fundCode
                                 : route.page === 'analysis' ? '按确认净值分析当前持有的基金'
+                                : route.page === 'alerts' ? '管理基金预警条件与行情'
                                 : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
                         </div>
                     </div>
