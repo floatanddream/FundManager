@@ -3,8 +3,15 @@ import type { LedgerStore } from '../ledger/store.js'
 import type { IntradayEstimate } from '../ledger/types.js'
 import { getBeijingDate } from './trading-calendar.js'
 
-// 用采集器返回的原始估值时间确认日期；来源缺少可用估算时返回空值。
-async function fetchEstimate(collectorUrl: string, fundCode: string, signal: AbortSignal): Promise<IntradayEstimate | null> {
+/**
+ * 读取采集器估值并校验基金代码、数值和来源时间。
+ *
+ * @param collectorUrl 采集服务地址
+ * @param fundCode 六位基金代码
+ * @param signal 调用方的取消信号
+ * @returns 无可用估值时返回空值，采集或校验失败时抛出异常
+ */
+export async function fetchEstimate(collectorUrl: string, fundCode: string, signal: AbortSignal): Promise<IntradayEstimate | null> {
     const url = new URL(`/v1/funds/${encodeURIComponent(fundCode)}/intraday-estimate`, collectorUrl)
     const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]), redirect: 'error' })
     if (!response.ok) {
