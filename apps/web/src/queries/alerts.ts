@@ -1,7 +1,7 @@
 import type { CreateAlertRuleRequest, UpdateAlertRuleRequest } from '@fundmanager/contracts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createAlertRule, deleteAlertRule, getAlertFund, getAlertRules, refreshAlertFund, updateAlertRule } from '@/api/alerts'
-import type { ApiFailure } from '@/api/client'
+import { handleAccessError } from './client'
 import { getFundList } from '@/api/funds'
 import { useSession, type LedgerSession } from '@/stores/session'
 
@@ -13,26 +13,16 @@ function alertKey(session: LedgerSession, target: string) {
 export function useAlertSearch(session: LedgerSession, keyword: string, page: number, active: boolean) {
     return useQuery({
         queryKey: [...alertKey(session, 'fund-search'), keyword, page],
-        queryFn: ({ signal }) => getFundList(session.token, { keyword, page, pageSize: 20 }, signal),
+        queryFn: ({ signal }) => getFundList(session.credential, { keyword, page, pageSize: 20 }, signal),
         enabled: active && keyword.length > 0,
     })
-}
-
-// 写请求的认证失效也只清理发起本次请求的会话。
-function useAlertError(session: LedgerSession) {
-    const client = useQueryClient()
-    return (error: ApiFailure) => {
-        if (error.status !== 401 || useSession.getState().session?.id !== session.id) return
-        useSession.getState().setSession(null)
-        client.removeQueries({ queryKey: ['ledger', session.id] })
-    }
 }
 
 /** 选择器只查询当前账本的规则，切换基金复用同一份列表。 */
 export function useAlertRules(session: LedgerSession) {
     return useQuery({
         queryKey: alertKey(session, 'rules'),
-        queryFn: ({ signal }) => getAlertRules(session.token, signal),
+        queryFn: ({ signal }) => getAlertRules(session.credential, signal),
     })
 }
 
@@ -40,7 +30,7 @@ export function useAlertRules(session: LedgerSession) {
 export function useAlertFund(session: LedgerSession, code: string) {
     return useQuery({
         queryKey: alertKey(session, code),
-        queryFn: ({ signal }) => getAlertFund(session.token, code, signal),
+        queryFn: ({ signal }) => getAlertFund(session.credential, code, signal),
         refetchInterval: 30_000,
         refetchOnWindowFocus: true,
     })
@@ -51,8 +41,8 @@ export function useRefreshAlertFund(session: LedgerSession, code: string) {
     const client = useQueryClient()
     return useMutation({
         scope: { id: 'alerts-' + session.id + '-' + code },
-        mutationFn: () => refreshAlertFund(session.token, code),
-        onError: useAlertError(session),
+        mutationFn: () => refreshAlertFund(session.credential, code),
+        onError: error => handleAccessError(error, session.id),
         onSuccess: async ({ summary }) => {
             const queryKey = alertKey(session, code)
             await client.cancelQueries({ queryKey })
@@ -69,7 +59,7 @@ export function useAlertActions(session: LedgerSession, code: string) {
     const mutation = useMutation({
         scope: { id: 'alerts-' + session.id + '-' + code },
         mutationFn: async (write: () => Promise<unknown>) => { await write() },
-        onError: useAlertError(session),
+        onError: error => handleAccessError(error, session.id),
         onSuccess: async () => {
             await Promise.all([code, 'rules'].map((target) => client.invalidateQueries({ queryKey: alertKey(session, target) })))
         },
@@ -77,8 +67,8 @@ export function useAlertActions(session: LedgerSession, code: string) {
 
     return {
         pending: mutation.isPending,
-        create: (input: CreateAlertRuleRequest) => mutation.mutateAsync(() => createAlertRule(session.token, input)),
-        update: (id: string, patch: UpdateAlertRuleRequest) => mutation.mutateAsync(() => updateAlertRule(session.token, id, patch)),
-        remove: (id: string) => mutation.mutateAsync(() => deleteAlertRule(session.token, id)),
+        create: (input: CreateAlertRuleRequest) => mutation.mutateAsync(() => createAlertRule(session.credential, input)),
+        update: (id: string, patch: UpdateAlertRuleRequest) => mutation.mutateAsync(() => updateAlertRule(session.credential, id, patch)),
+        remove: (id: string) => mutation.mutateAsync(() => deleteAlertRule(session.credential, id)),
     }
 }

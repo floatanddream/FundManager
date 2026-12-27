@@ -1,22 +1,20 @@
+import type { LedgerCredential } from '@/stores/session'
 import type { AlertStreamEvent } from '@fundmanager/contracts'
-import type { ApiFailure } from '@/api/client'
+import { accessOptions, responseFailure } from './client'
 
 /** 读取一次账本事件流，收到任何数据时通知调用方重置超时计时。 */
 export async function readAlertStream(
-    token: string,
+    credential: LedgerCredential,
     signal: AbortSignal,
     onEvent: (event: AlertStreamEvent) => void,
     onData: () => void,
 ) {
+    const access = accessOptions(credential, signal)
     const response = await fetch('/api/alerts/stream', {
-        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}` },
-        signal,
+        ...access,
+        headers: { Accept: 'text/event-stream', ...access.headers },
     })
-    if (!response.ok) {
-        const error = new Error(`预警消息连接失败（${response.status}）`) as ApiFailure
-        error.status = response.status
-        throw error
-    }
+    if (!response.ok) throw await responseFailure(response, credential)
     if (!response.body) throw new Error('预警消息流为空')
 
     const reader = response.body.getReader()

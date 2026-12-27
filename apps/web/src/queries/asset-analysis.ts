@@ -7,7 +7,7 @@ import type { LedgerSession } from '@/stores/session'
 export function useAssetAnalysis(session: LedgerSession, period: AssetAnalysisPeriod) {
     return useQuery({
         queryKey: ['ledger', session.id, 'asset-analysis', period],
-        queryFn: ({ signal }) => getAssetAnalysis(session.token, period, signal),
+        queryFn: ({ signal }) => getAssetAnalysis(session.credential, period, signal),
         staleTime: 30_000,
     })
 }

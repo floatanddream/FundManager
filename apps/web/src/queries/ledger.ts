@@ -23,10 +23,10 @@ import type {
 import type { LedgerSession } from '@/stores/session'
 import type { ApiFailure } from '@/api/client'
 
-function assetsQuery({ id, token }: LedgerSession) {
+function assetsQuery({ id, credential }: LedgerSession) {
     return queryOptions({
         queryKey: ['ledger', id, 'assets'],
-        queryFn: ({ signal }) => getAssets(token, signal),
+        queryFn: ({ signal }) => getAssets(credential, signal),
         staleTime: Infinity,
     })
 }
@@ -35,24 +35,24 @@ function assetsQuery({ id, token }: LedgerSession) {
 export function useAssetIndustries(session: LedgerSession, view: IndustryView) {
     return useQuery({
         queryKey: ['ledger', session.id, 'asset-industries', view],
-        queryFn: ({ signal }) => getAssetIndustries(session.token, view, signal),
+        queryFn: ({ signal }) => getAssetIndustries(session.credential, view, signal),
         staleTime: 30_000,
         refetchInterval: (query) => query.state.data?.funds.some((fund) => !fund.reportDate) ? 30_000 : 5 * 60_000,
     })
 }
 
-function tradesQuery({ id, token }: LedgerSession) {
+function tradesQuery({ id, credential }: LedgerSession) {
     return queryOptions({
         queryKey: ['ledger', id, 'trades'],
-        queryFn: ({ signal }) => getTrades(token, signal),
+        queryFn: ({ signal }) => getTrades(credential, signal),
         staleTime: Infinity,
     })
 }
 
-function tradeOrdersQuery({ id, token }: LedgerSession) {
+function tradeOrdersQuery({ id, credential }: LedgerSession) {
     return queryOptions({
         queryKey: ['ledger', id, 'trade-orders'],
-        queryFn: ({ signal }) => getTradeOrders(token, signal),
+        queryFn: ({ signal }) => getTradeOrders(credential, signal),
         staleTime: Infinity,
     })
 }
@@ -81,7 +81,7 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
         queryKey: ['ledger', session.id, 'position', fundCode],
         queryFn: async ({ signal }) => {
             try {
-                return await getPosition(session.token, fundCode ?? '', signal)
+                return await getPosition(session.credential, fundCode ?? '', signal)
             } catch (error) {
                 // 最后一笔有效交易作废后清空缓存的旧持仓。
                 if ((error as ApiFailure).status === 404) return null
@@ -93,7 +93,7 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
     })
     const profitHistory = useQuery({
         queryKey: ['ledger', session.id, 'profit-history', fundCode],
-        queryFn: ({ signal }) => getProfitHistory(session.token, fundCode ?? '', undefined, signal),
+        queryFn: ({ signal }) => getProfitHistory(session.credential, fundCode ?? '', undefined, signal),
         enabled: fundCode !== null,
         staleTime: Infinity,
         refetchInterval: 5 * 60_000,
@@ -105,29 +105,29 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
 
     const tradeMutation = useMutation({
         mutationFn: ({ trade, idempotencyKey }: { trade: CreateTradeRequest; idempotencyKey: string }) => (
-            createTrade(session.token, trade, idempotencyKey)
+            createTrade(session.credential, trade, idempotencyKey)
         ),
         onSuccess: refresh,
     })
 
     const createTradeOrderMutation = useMutation({
         mutationFn: ({ order, idempotencyKey }: { order: CreateTradeOrderRequest; idempotencyKey: string }) => (
-            createTradeOrder(session.token, order, idempotencyKey)
+            createTradeOrder(session.credential, order, idempotencyKey)
         ),
         onSuccess: refresh,
     })
     const confirmTradeOrderMutation = useMutation({
         mutationFn: ({ id, confirmation }: { id: string; confirmation: ConfirmTradeOrderRequest }) => (
-            confirmTradeOrder(session.token, id, confirmation)
+            confirmTradeOrder(session.credential, id, confirmation)
         ),
         onSuccess: refresh,
     })
     const cancelTradeOrderMutation = useMutation({
-        mutationFn: (id: string) => cancelTradeOrder(session.token, id),
+        mutationFn: (id: string) => cancelTradeOrder(session.credential, id),
         onSuccess: refresh,
     })
     const settleTradeOrderMutation = useMutation({
-        mutationFn: (id: string) => settleTradeOrder(session.token, id),
+        mutationFn: (id: string) => settleTradeOrder(session.credential, id),
         onSuccess: refresh,
     })
 
@@ -151,7 +151,7 @@ export function useLedger(session: LedgerSession, fundCode: string | null) {
 export function useProfitTrend(session: LedgerSession, fundCode: string, query: ProfitTrendQuery) {
     return useQuery({
         queryKey: ['ledger', session.id, 'profit-trend', fundCode, query],
-        queryFn: ({ signal }) => getProfitTrend(session.token, fundCode, query, signal),
+        queryFn: ({ signal }) => getProfitTrend(session.credential, fundCode, query, signal),
         refetchInterval: query.period === 'today' ? 60_000 : 5 * 60_000,
     })
 }
@@ -160,7 +160,7 @@ export function useProfitTrend(session: LedgerSession, fundCode: string, query: 
 export function useFundPerformance(session: LedgerSession, fundCode: string, query: FundPerformanceQuery) {
     return useQuery({
         queryKey: ['ledger', session.id, 'funds', fundCode, 'performance', query],
-        queryFn: ({ signal }) => getFundPerformance(session.token, fundCode, query, signal),
+        queryFn: ({ signal }) => getFundPerformance(session.credential, fundCode, query, signal),
         staleTime: 5 * 60_000,
     })
 }
@@ -169,7 +169,7 @@ export function useFundPerformance(session: LedgerSession, fundCode: string, que
 export function useIntradayHistory(session: LedgerSession, fundCode: string, date?: string) {
     return useQuery({
         queryKey: ['ledger', session.id, 'intraday-history', fundCode, date],
-        queryFn: ({ signal }) => getIntradayHistory(session.token, fundCode, date, signal),
+        queryFn: ({ signal }) => getIntradayHistory(session.credential, fundCode, date, signal),
         refetchInterval: 5 * 60_000,
     })
 }
@@ -178,7 +178,7 @@ export function useIntradayHistory(session: LedgerSession, fundCode: string, dat
 export function useAllocation(session: LedgerSession) {
     return useQuery({
         queryKey: ['ledger', session.id, 'allocation'],
-        queryFn: ({ signal }) => getAllocation(session.token, signal),
+        queryFn: ({ signal }) => getAllocation(session.credential, signal),
         refetchInterval: (query) => query.state.data?.funds.some((fund) => !fund.reportDate) ? 30_000 : 5 * 60_000,
     })
 }

@@ -1,19 +1,25 @@
 import { create } from 'zustand'
 
+// 固定令牌直接用于认证。账号凭证由浏览器管理，前端只传本次连接的取消信号。
+export type LedgerCredential = string | AbortSignal
+
 export type LedgerSession = {
     id: string;    //本次连接的缓存标识(必填)
-
-    token: string;    //账本访问令牌(必填)
-}
+} & (
+    | { mode: 'legacy'; credential: string }
+    | { mode: 'account'; credential: AbortSignal; userId: string }
+)
 
 type SessionStore = {
-    session: LedgerSession | null;    //当前已连接账本，可为空(必填)
+    session: LedgerSession | null;    //未连接时为空(必填)
 
-    setSession: (session: LedgerSession | null) => void;    //更新当前连接(必填)
+    notice?: string;    //返回登录页的原因(非必填)
+
+    setSession: (session: LedgerSession | null, notice?: string) => void;    //切换当前连接(必填)
 }
 
-/** 仅在页面内存中保存当前账本的令牌和缓存标识。 */
+/** 只保存当前连接，用户资料和设备列表由查询缓存管理。 */
 export const useSession = create<SessionStore>((set) => ({
     session: null,
-    setSession: (session) => set({ session }),
+    setSession: (session, notice) => set({ session, notice }),
 }))

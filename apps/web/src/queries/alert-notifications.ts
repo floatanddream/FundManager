@@ -11,7 +11,7 @@ function key(session: LedgerSession) {
 export function useAlertUnread(session: LedgerSession, connected: boolean) {
     return useQuery({
         queryKey: [...key(session), 'unread'],
-        queryFn: ({ signal }) => getAlertUnread(session.token, signal),
+        queryFn: ({ signal }) => getAlertUnread(session.credential, signal),
         refetchInterval: connected ? false : 30_000,
     })
 }
@@ -22,7 +22,7 @@ export function useAlertHistory(
 ) {
     return useInfiniteQuery({
         queryKey: [...key(session), 'history', fundCode, unreadOnly],
-        queryFn: ({ pageParam, signal }) => getAlertHistory(session.token, {
+        queryFn: ({ pageParam, signal }) => getAlertHistory(session.credential, {
             fundCode: fundCode || undefined, unreadOnly, page: pageParam, pageSize: 20,
         }, signal),
         initialPageParam: 1,
@@ -40,7 +40,7 @@ export function useReadAlertNotifications(session: LedgerSession) {
     const mutation = useMutation({
         scope: { id: 'alert-read-' + session.id },
         mutationFn: (id: string | null) => id === null
-            ? readAllAlertNotifications(session.token) : readAlertNotification(session.token, id),
+            ? readAllAlertNotifications(session.credential) : readAlertNotification(session.credential, id),
         onSuccess: async (result) => {
             await client.cancelQueries({ queryKey: [...key(session), 'unread'] })
             if (useSession.getState().session?.id !== session.id) return

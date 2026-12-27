@@ -8,7 +8,7 @@ export function useReconciliation(fundCode: string, enabled: boolean) {
     const session = useSession((state) => state.session)
     return useQuery({
         queryKey: ['ledger', session?.id, 'reconciliation', fundCode],
-        queryFn: ({ signal }) => getReconciliation(session!.token, fundCode, signal),
+        queryFn: ({ signal }) => getReconciliation(session!.credential, fundCode, signal),
         enabled: enabled && !!session,
     })
 }
@@ -18,7 +18,7 @@ export function useTradeRevisions(id: string, enabled: boolean) {
     const session = useSession((state) => state.session)
     return useQuery({
         queryKey: ['ledger', session?.id, 'revisions', id],
-        queryFn: ({ signal }) => getTradeRevisions(session!.token, id, signal),
+        queryFn: ({ signal }) => getTradeRevisions(session!.credential, id, signal),
         enabled: enabled && !!session,
     })
 }
@@ -32,8 +32,8 @@ export function useReviseTrade() {
             if (!session) throw new Error('请先连接账本')
             const version = trade.version ?? 0
             return input
-                ? editTrade(session.token, trade.id, { ...input, version })
-                : voidTrade(session.token, trade.id, { version })
+                ? editTrade(session.credential, trade.id, { ...input, version })
+                : voidTrade(session.credential, trade.id, { version })
         },
         onSuccess: () => client.invalidateQueries({ queryKey: ['ledger', session?.id] }),
     })

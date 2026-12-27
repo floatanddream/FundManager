@@ -1,6 +1,7 @@
 import type { AlertNotification, AlertUnreadResponse } from '@fundmanager/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { handleAccessError } from './client'
 import type { ApiFailure } from '@/api/client'
 import { readAlertStream } from '@/api/alert-stream'
 import { useSession, type LedgerSession } from '@/stores/session'
@@ -12,7 +13,7 @@ export function useAlertStream(session: LedgerSession, onNotification: (item: Al
     const client = useQueryClient()
     const callback = useRef(onNotification)
     const [connectedId, setConnectedId] = useState<string | null>(null)
-    const { id, token } = session
+    const { id, credential } = session
 
     useEffect(() => {
         callback.current = onNotification
@@ -51,7 +52,7 @@ export function useAlertStream(session: LedgerSession, onNotification: (item: Al
             }
             resetWatchdog()
             try {
-                await readAlertStream(token, active.signal, (event) => {
+                await readAlertStream(credential, active.signal, (event) => {
                     if (!current()) return
                     if (event.type === 'ready') {
                         attempt = 0
@@ -73,10 +74,7 @@ export function useAlertStream(session: LedgerSession, onNotification: (item: Al
                     }
                 }, resetWatchdog)
             } catch (error) {
-                if ((error as ApiFailure).status === 401 && current()) {
-                    useSession.getState().setSession(null)
-                    client.removeQueries({ queryKey: ['ledger', id] })
-                }
+                if (current()) handleAccessError(error as ApiFailure, id)
             } finally {
                 active.abort()
                 clearTimeout(watchdog)
@@ -97,7 +95,7 @@ export function useAlertStream(session: LedgerSession, onNotification: (item: Al
             clearTimeout(retry)
             window.removeEventListener('focus', refresh)
         }
-    }, [client, id, token])
+    }, [client, id, credential])
 
     return connectedId === id
 }

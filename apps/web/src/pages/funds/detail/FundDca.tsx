@@ -1,3 +1,4 @@
+import type { LedgerCredential } from '@/stores/session'
 import { lazy, Suspense, useState } from 'react'
 import { Calculator } from 'lucide-react'
 import type { DcaFrequency, FundDcaRequest, FundDcaResponse } from '@fundmanager/contracts'
@@ -14,7 +15,7 @@ const frequencies = { day: '每日', week: '每周', month: '每月' }
 const modes = { reinvest: '红利再投', cash: '现金分红' }
 
 /** 定投结果只存在于当前基金的弹窗，修改参数后需重新测算。 */
-export function FundDca({ fundCode, token }: { fundCode: string; token: string }) {
+export function FundDca({ fundCode, credential }: { fundCode: string; credential: LedgerCredential }) {
     return <Dialog>
         <DialogTrigger render={<Button variant="outline" />}><Calculator aria-hidden />定投测算</DialogTrigger>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
@@ -22,12 +23,12 @@ export function FundDca({ fundCode, token }: { fundCode: string; token: string }
                 <DialogTitle>历史定投测算</DialogTitle>
                 <DialogDescription>按历史净值模拟投入，不会写入账本。</DialogDescription>
             </DialogHeader>
-            <DcaForm fundCode={fundCode} token={token} />
+            <DcaForm fundCode={fundCode} credential={credential} />
         </DialogContent>
     </Dialog>
 }
 
-function DcaForm({ fundCode, token }: { fundCode: string; token: string }) {
+function DcaForm({ fundCode, credential }: { fundCode: string; credential: LedgerCredential }) {
     const today = beijingToday()
     const [startDate, setStartDate] = useState('')
     const [endDate, setEndDate] = useState(today)
@@ -35,7 +36,7 @@ function DcaForm({ fundCode, token }: { fundCode: string; token: string }) {
     const [amount, setAmount] = useState('1000')
     const [feeRate, setFeeRate] = useState('0')
     const [mode, setMode] = useState<FundDcaRequest['dividendMode']>('reinvest')
-    const simulation = useFundDca(token, fundCode)
+    const simulation = useFundDca(credential, fundCode)
     const input: FundDcaRequest = {
         startDate, endDate, frequency, amount: Number(amount), feeRate: Number(feeRate) / 100, dividendMode: mode,
     }

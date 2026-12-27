@@ -7,7 +7,7 @@ import type { LedgerSession } from '@/stores/session'
 export function useAssetOverlap(session: LedgerSession, view: OverlapView) {
     return useQuery({
         queryKey: ['ledger', session.id, 'asset-overlap', view],
-        queryFn: ({ signal }) => getAssetOverlap(session.token, view, signal),
+        queryFn: ({ signal }) => getAssetOverlap(session.credential, view, signal),
         staleTime: 30_000,
     })
 }

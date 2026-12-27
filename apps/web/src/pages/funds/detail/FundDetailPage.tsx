@@ -59,7 +59,7 @@ export function FundDetailPage({ session, fundCode, ...actions }: FundTradeActio
                     <div className="flex flex-wrap items-center gap-2">
                         <FundTradeDialog type="buy" fund={data.basic} status={data.status} {...actions} />
                         {data.holding.isHeld && <FundTradeDialog type="sell" fund={data.basic} status={data.status} {...actions} />}
-                        {!isMoneyFund && <FundDca key={fundCode} fundCode={fundCode} token={session.token} />}
+                        {!isMoneyFund && <FundDca key={fundCode} fundCode={fundCode} credential={session.credential} />}
                         <Button variant="outline" onClick={() => navigate({ page: 'alerts', fundCode })}>
                             <BellRing aria-hidden />预警设置
                         </Button>
