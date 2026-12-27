@@ -1,3 +1,4 @@
+import { inTransaction } from './sqlite-transaction.js'
 import { createAlertRuleStore } from './alert-rule-store.js'
 import { createAlertStateStore } from './alert-state-store.js'
 import { createAlertNotificationStore } from './alert-notification-store.js'
@@ -317,19 +318,6 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
                 }
             })
         }
-    }
-}
-
-// 申请确认与直接记账共用写事务，内部写交易时不再开启嵌套事务。
-function inTransaction<T>(database: DatabaseSync, write: () => T): T {
-    database.exec('BEGIN IMMEDIATE')
-    try {
-        const result = write()
-        database.exec('COMMIT')
-        return result
-    } catch (error) {
-        database.exec('ROLLBACK')
-        throw error
     }
 }
 
