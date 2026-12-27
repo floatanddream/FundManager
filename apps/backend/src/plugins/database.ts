@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import fp from 'fastify-plugin'
+import { createAuthStore } from '../auth/store.js'
 import { createSqliteLedgerStore } from '../ledger/sqlite-store.js'
 import type { LedgerStore } from '../ledger/store.js'
 import { createCatalogStore } from '../funds/catalog-store.js'
@@ -26,7 +27,8 @@ const migrationNames = [
     '012_portfolio_history.sql',
     '013_nullable_portfolio_weights.sql',
     '014_alert_rules.sql',
-    '015_alert_notifications.sql'
+    '015_alert_notifications.sql',
+    '016_auth_accounts.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -34,6 +36,7 @@ export default fp(async (fastify) => {
     const databasePath = process.env.FUND_LEDGER_DB_PATH
 
     if (!databasePath) {
+        fastify.decorate('authStore', null)
         fastify.decorate('ledgerStore', null)
         fastify.decorate('catalogStore', null)
         fastify.decorate('fundProfiles', null)
@@ -54,6 +57,7 @@ export default fp(async (fastify) => {
         throw error
     }
 
+    fastify.decorate('authStore', createAuthStore(database))
     fastify.decorate('ledgerStore', createSqliteLedgerStore(database))
     const catalog = createCatalogStore(database)
     const profiles = createProfileService(createProfileStore(database), catalog, fastify.log)
@@ -118,6 +122,8 @@ function portfolioMigrationApplied(database: DatabaseSync, name: string): boolea
 
 declare module 'fastify' {
     interface FastifyInstance {
+        authStore: ReturnType<typeof createAuthStore> | null;    //账号与会话存储，未配置时为空(必填，可为空)
+
         ledgerStore: LedgerStore | null;    //账本存储实例，未配置时为空(必填，可为空)
 
         catalogStore: CatalogStore | null;    //公共基金目录存储实例，未配置时为空(必填，可为空)
