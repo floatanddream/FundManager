@@ -3,7 +3,8 @@ import type {
 } from '@fundmanager/contracts'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import rateLimit from '@fastify/rate-limit'
-import { clearSessionCookie, requireAccount, setSessionCookie, webDevice, webOrigin } from '../auth/http.js'
+import { closeAlertSession } from '../alerts/connections.js'
+import { clearSessionCookie, requireAccount, setSessionCookie, trustedAccountRequest, webDevice } from '../auth/http.js'
 import { authSchemas as schema } from '../auth/schema.js'
 import { sendFailure, success } from '../response.js'
 
@@ -11,7 +12,6 @@ const prefix = '/api/auth'
 
 /** 认证接口单独处理来源、限流和错误，避免将请求内容带入日志。 */
 export default async function authRoutes(app: FastifyInstance) {
-    const origin = app.authConfig.mode === 'account' ? webOrigin() : null
     app.addHook('onRoute', route => {
         route.logLevel = 'silent'
         route.bodyLimit = 8192
@@ -19,8 +19,8 @@ export default async function authRoutes(app: FastifyInstance) {
     app.addHook('onRequest', async (request, reply) => {
         reply.header('Cache-Control', 'no-store')
         if (request.routeOptions.url === prefix + '/config') return
-        if (origin === null) return sendFailure(reply, 403, 'AUTH_MODE_DISABLED', '当前使用固定令牌，账号入口未开放')
-        if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.origin !== origin) {
+        if (app.accountOrigin === null) return sendFailure(reply, 403, 'AUTH_MODE_DISABLED', '当前使用固定令牌，账号入口未开放')
+        if (!trustedAccountRequest(request)) {
             return sendFailure(reply, 403, 'ORIGIN_FORBIDDEN', '账号操作的请求来源不受信任')
         }
         if (!app.authStore) return sendFailure(reply, 503, 'AUTH_NOT_CONFIGURED', '账号存储尚未配置')
@@ -135,6 +135,7 @@ async function changePassword(request: FastifyRequest<{ Body: ChangePasswordRequ
     const result = await request.server.authStore!.changePassword(request.account!.user.id, request.body)
     if (result?.error === 'INVALID_CREDENTIALS') return sendFailure(reply, 401, result.error, '原密码错误')
     if (result) return sendFailure(reply, 400, result.error, '新密码必须符合长度要求且与原密码不同')
+    if (request.server.ledgerStore) closeAlertSession(request.server.ledgerStore, request.account!.user.id)
     clearSessionCookie(reply)
     return success(null, '已修改密码并退出所有设备，请重新登录')
 }
@@ -164,6 +165,7 @@ async function revokeSession(request: FastifyRequest<{ Params: RevokeSessionPara
     if (!request.server.authStore!.sessions.revoke(user.id, id)) {
         return sendFailure(reply, 404, 'SESSION_NOT_FOUND', '未找到该账号的有效设备会话')
     }
+    if (request.server.ledgerStore) closeAlertSession(request.server.ledgerStore, user.id, id)
     if (sessionId === id) clearSessionCookie(reply)
     return success({ id }, '已退出指定设备')
 }
@@ -178,6 +180,7 @@ async function revokeSession(request: FastifyRequest<{ Params: RevokeSessionPara
 async function logout(request: FastifyRequest, reply: FastifyReply) {
     const { user, sessionId } = request.account!
     request.server.authStore!.sessions.revoke(user.id, sessionId)
+    if (request.server.ledgerStore) closeAlertSession(request.server.ledgerStore, user.id, sessionId)
     clearSessionCookie(reply)
     return success(null, '当前设备已退出登录')
 }
@@ -191,6 +194,7 @@ async function logout(request: FastifyRequest, reply: FastifyReply) {
  */
 async function logoutAll(request: FastifyRequest, reply: FastifyReply) {
     request.server.authStore!.sessions.revokeAll(request.account!.user.id)
+    if (request.server.ledgerStore) closeAlertSession(request.server.ledgerStore, request.account!.user.id)
     clearSessionCookie(reply)
     return success(null, '已退出当前账号的所有设备')
 }

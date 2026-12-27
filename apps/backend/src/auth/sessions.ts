@@ -85,5 +85,13 @@ export function createSessionStore(database: DatabaseSync) {
         `).run(now, userId, now).changes
     }
 
-    return { resolve, list, revoke, revokeAll }
+    // 长连接仅保留公开会话编号，发送前重新检查账号和会话状态。
+    function isActive(userId: string, sessionId: string): boolean {
+        return !!database.prepare(`
+            SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+            WHERE s.user_id = ? AND s.id = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'
+        `).get(userId, sessionId, new Date().toISOString())
+    }
+
+    return { resolve, list, revoke, revokeAll, isActive }
 }

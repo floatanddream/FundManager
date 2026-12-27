@@ -37,5 +37,10 @@ async function streamAlerts(request: FastifyRequest, reply: FastifyReply): Promi
         'Connection': 'keep-alive',
         'X-Accel-Buffering': 'no'
     })
-    addAlertConnection(store, userId, reply.raw)
+    const sessionId = request.account?.sessionId
+    const auth = request.server.authStore!
+    addAlertConnection(store, userId, reply.raw, {
+        id: sessionId,
+        isActive: () => sessionId ? auth.sessions.isActive(userId, sessionId) : !auth.isBound(userId)
+    })
 }

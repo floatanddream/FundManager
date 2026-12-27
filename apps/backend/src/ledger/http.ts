@@ -1,5 +1,6 @@
 import type { TradeResponse } from '@fundmanager/contracts'
 import { sendFailure } from '../response.js'
+import { requireAccount, trustedAccountRequest } from '../auth/http.js'
 import { timingSafeEqual } from 'node:crypto'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Trade } from './types.js'
@@ -7,9 +8,19 @@ import { cashAmountInCents } from './calculations.js'
 
 /** 校验请求身份并绑定当前账本用户。 */
 export async function authenticateLedger(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-    // 账号模式接入业务会话前保持关闭，不能回退到旧固定令牌。
-    if (request.server.authConfig.mode !== 'legacy') {
-        await sendFailure(reply, 503, 'AUTH_MODE_DISABLED', '账号模式尚未开放账本业务接口')
+    reply.header('Cache-Control', 'no-store')
+    const { authConfig, authStore, ledgerStore } = request.server
+    if (authConfig.mode === 'account') {
+        if (!trustedAccountRequest(request)) {
+            await sendFailure(reply, 403, 'ORIGIN_FORBIDDEN', '账本操作的请求来源不受信任')
+            return
+        }
+        if (!ledgerStore || !authStore) {
+            await ledgerNotConfigured(reply)
+            return
+        }
+        await requireAccount(request, reply)
+        if (request.account) request.ledgerUserId = request.account.user.id
         return
     }
     const token = process.env.FUND_LEDGER_TOKEN
@@ -29,8 +40,13 @@ export async function authenticateLedger(request: FastifyRequest, reply: Fastify
         return
     }
 
-    if (!request.server.ledgerStore) {
+    if (!ledgerStore || !authStore) {
         await ledgerNotConfigured(reply)
+        return
+    }
+
+    if (authStore.isBound(userId)) {
+        await sendFailure(reply, 403, 'AUTH_MODE_DISABLED', '账本已绑定账号，请使用账号登录')
         return
     }
 

@@ -2,10 +2,13 @@ import cookie from '@fastify/cookie'
 import helmet from '@fastify/helmet'
 import fp from 'fastify-plugin'
 import type { AuthConfig } from '@fundmanager/contracts'
+import { webOrigin } from '../auth/http.js'
 
 declare module 'fastify' {
     interface FastifyInstance {
         authConfig: AuthConfig;    //启动时确定的公开认证配置(必填)
+
+        accountOrigin: string | null;    //账号写入允许的站点，固定令牌模式为空(必填，可为空)
     }
 }
 
@@ -17,6 +20,7 @@ export default fp(async (fastify) => {
         ? { mode, allowRegistration: false }
         : { mode, allowRegistration: process.env.FUND_AUTH_ALLOW_REGISTRATION === 'true' }
     fastify.decorate<AuthConfig>('authConfig', config)
+    fastify.decorate('accountOrigin', mode === 'account' ? webOrigin() : null)
     await fastify.register(cookie)
     await fastify.register(helmet)
 })

@@ -28,6 +28,11 @@ export function webOrigin(): string {
     return origin
 }
 
+/** Cookie 会随浏览器请求发送，写操作必须来自启动时指定的站点。 */
+export function trustedAccountRequest(request: FastifyRequest) {
+    return request.method === 'GET' || request.method === 'HEAD' || request.headers.origin === request.server.accountOrigin
+}
+
 /** 仅使用固定的浏览器与系统名称作设备提示，不保存完整 User-Agent。 */
 export function webDevice(request: FastifyRequest): LoginDevice {
     const agent = request.headers['user-agent'] ?? ''
