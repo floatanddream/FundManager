@@ -7,6 +7,11 @@ import { cashAmountInCents } from './calculations.js'
 
 /** 校验请求身份并绑定当前账本用户。 */
 export async function authenticateLedger(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    // 账号模式接入业务会话前保持关闭，不能回退到旧固定令牌。
+    if (request.server.authConfig.mode !== 'legacy') {
+        await sendFailure(reply, 503, 'AUTH_MODE_DISABLED', '账号模式尚未开放账本业务接口')
+        return
+    }
     const token = process.env.FUND_LEDGER_TOKEN
     const userId = process.env.FUND_LEDGER_USER_ID
 
