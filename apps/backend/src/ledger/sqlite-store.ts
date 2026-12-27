@@ -1,3 +1,4 @@
+import { createAlertRuleStore } from './alert-rule-store.js'
 import { readAllocation, readOverlapReports, readPortfolio, writePortfolio } from './portfolio-store.js'
 import type {
     ConfirmTradeOrderRequest,
@@ -123,6 +124,8 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
         WHERE fund_navs.unit_nav <> excluded.unit_nav
     `)
     return {
+        alerts: createAlertRuleStore(database, (write) => inTransaction(database, write)),
+
         listTrades(userId, fundCode) {
             return readTrades(database, userId, fundCode, true)
         },
@@ -207,6 +210,17 @@ export function createSqliteLedgerStore(database: DatabaseSync): LedgerStore {
                 WHERE fund_code = ? AND trade_date = ?
                 ORDER BY estimated_at DESC LIMIT 1
             `).get(fundCode, tradeDate) as IntradayEstimate | undefined
+            return result ?? null
+        },
+
+        getLastEstimate(fundCode) {
+            const result = database.prepare(`
+                SELECT fund_code AS fundCode, trade_date AS tradeDate, estimated_at AS estimatedAt,
+                       unit_nav AS nav, change_percent AS changePercent
+                FROM fund_intraday_estimates
+                WHERE fund_code = ?
+                ORDER BY trade_date DESC, estimated_at DESC LIMIT 1
+            `).get(fundCode) as IntradayEstimate | undefined
             return result ?? null
         },
 

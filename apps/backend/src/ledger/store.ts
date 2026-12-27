@@ -1,3 +1,4 @@
+import type { AlertRuleStore } from './alert-rule-store.js'
 import type { Allocation, Portfolio } from '../funds/portfolio.js'
 import type {
     CreateTradeRequest,
@@ -36,6 +37,8 @@ export interface LedgerData {
 
 /** 账本数据存储接口。 */
 export interface LedgerStore {
+    alerts: AlertRuleStore;    //按账本隔离的预警设置(必填)
+
     getPortfolio(fundCode: string): Portfolio
 
     getAllocation(fundCode: string): Allocation | null
@@ -101,6 +104,9 @@ export interface LedgerStore {
 
     /** 只读取指定交易日内时间最新的估算，为无数据时返回 null。 */
     getLatestIntradayEstimate(fundCode: string, tradeDate: string): IntradayEstimate | null
+
+    /** 读取最近一次保存的估值，供休市和缺数时回看。 */
+    getLastEstimate(fundCode: string): IntradayEstimate | null
 
     /** 读取指定交易日内已采集的全部估值，按上游时间升序排列。 */
     listIntradayEstimates(fundCode: string, tradeDate: string): IntradayEstimate[]
