@@ -28,7 +28,8 @@ const migrationNames = [
     '013_nullable_portfolio_weights.sql',
     '014_alert_rules.sql',
     '015_alert_notifications.sql',
-    '016_auth_accounts.sql'
+    '016_auth_accounts.sql',
+    '017_nullable_last_login.sql'
 ]
 
 /** 根据服务端配置打开 SQLite 账本并应用幂等迁移。 */
@@ -93,6 +94,10 @@ function findMigrationFile(name: string): string {
 export function applyMigrations(database: DatabaseSync): void {
     for (const name of migrationNames) {
         const sql = readFileSync(findMigrationFile(name), 'utf8')
+        if (name === '017_nullable_last_login.sql') {
+            migrateLastLogin(database, sql)
+            continue
+        }
         const column = name === '003_trade_dividends.sql' ? 'dividend_amount'
             : name === '005_trade_revisions.sql' ? 'version' : null
         if (!column && name !== '012_portfolio_history.sql' && name !== '013_nullable_portfolio_weights.sql') {
@@ -110,6 +115,28 @@ export function applyMigrations(database: DatabaseSync): void {
             database.exec('ROLLBACK')
             throw error
         }
+    }
+}
+
+// 重建账号表时暂时关闭外键检查，保留会话引用，提交前核对全部外键。
+function migrateLastLogin(database: DatabaseSync, sql: string): void {
+    const foreignKeys = database.prepare('PRAGMA foreign_keys').get()?.foreign_keys === 1
+    if (foreignKeys) database.exec('PRAGMA foreign_keys = OFF')
+    try {
+        database.exec('BEGIN IMMEDIATE')
+        try {
+            const column = database.prepare('PRAGMA table_info(users)').all().find(item => item.name === 'last_login_at')
+            if (column?.notnull === 1) {
+                database.exec(sql)
+                if (database.prepare('PRAGMA foreign_key_check').all().length) throw new Error('账号迁移外键校验失败')
+            }
+            database.exec('COMMIT')
+        } catch (error) {
+            database.exec('ROLLBACK')
+            throw error
+        }
+    } finally {
+        if (foreignKeys) database.exec('PRAGMA foreign_keys = ON')
     }
 }
 

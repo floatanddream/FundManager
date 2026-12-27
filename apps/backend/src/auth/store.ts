@@ -15,18 +15,52 @@ function normalizeUsername(input: string) {
     return /^[a-zA-Z0-9_]{4,32}$/.test(name) ? name.toLowerCase() : null
 }
 
+async function prepareAccount(input: RegisterRequest) {
+    const name = input.username.trim()
+    const username = normalizeUsername(name)
+    const nickname = input.nickname?.trim() ?? name
+    if (!username || !validLength(nickname, 1, 32) || !validLength(input.password, 15, 128)) {
+        return null
+    }
+    const passwordHash = await hashPassword(input.password)
+    return { username, nickname, passwordHash }
+}
+
 /** 绑定已迁移的 SQLite 连接。账号注册始终创建新账本，旧账本的绑定不走注册入口。 */
 export function createAuthStore(database: DatabaseSync) {
     const sessions = createSessionStore(database)
 
+    // 旧令牌不得访问已经绑定账号的账本，包括已停用账号。
+    function isBound(userId: string): boolean {
+        return !!database.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)
+    }
+
+    // 仅本机工具调用，保留原账本编号和全部业务记录。
+    async function bindLedger(userId: string, input: RegisterRequest) {
+        const fields = await prepareAccount(input)
+        if (!fields) return { error: 'INVALID_REQUEST' } as const
+        const { username, nickname, passwordHash } = fields
+        return inTransaction(database, () => {
+            if (!database.prepare('SELECT 1 FROM ledger_accounts WHERE user_id = ?').get(userId)) {
+                return { error: 'LEDGER_NOT_FOUND' } as const
+            }
+            if (isBound(userId)) return { error: 'LEDGER_ALREADY_BOUND' } as const
+            if (database.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
+                return { error: 'USERNAME_TAKEN' } as const
+            }
+            const now = new Date().toISOString()
+            database.prepare(`
+                INSERT INTO users(id, username, nickname, password_hash, created_at, updated_at, last_login_at)
+                VALUES (?, ?, ?, ?, ?, ?, NULL)
+            `).run(userId, username, nickname, passwordHash, now, now)
+            return { id: userId, username, nickname }
+        })
+    }
+
     async function register(input: RegisterRequest, device: LoginDevice) {
-        const name = input.username.trim()
-        const username = normalizeUsername(name)
-        const nickname = input.nickname?.trim() ?? name
-        if (!username || !validLength(nickname, 1, 32) || !validLength(input.password, 15, 128)) {
-            return { error: 'INVALID_REQUEST' } as const
-        }
-        const passwordHash = await hashPassword(input.password)
+        const fields = await prepareAccount(input)
+        if (!fields) return { error: 'INVALID_REQUEST' } as const
+        const { username, nickname, passwordHash } = fields
         return inTransaction(database, () => {
             if (database.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
                 return { error: 'USERNAME_TAKEN' } as const
@@ -112,5 +146,5 @@ export function createAuthStore(database: DatabaseSync) {
         })
     }
 
-    return { register, login, updateNickname, changePassword, resetPassword, disable, sessions }
+    return { register, login, updateNickname, changePassword, resetPassword, disable, sessions, isBound, bindLedger }
 }
