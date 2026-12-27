@@ -7,6 +7,8 @@ import { navigate, type Route } from '@/app/routes'
 import { IconButton } from '@/components/ui/icon-button'
 import { ErrorNotice } from '@/components/ErrorNotice'
 import { displayedFundName } from '@/lib/format'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { useSession } from '@/stores/session'
 
 const navigation = [
     { page: 'assets', label: '我的资产', icon: LayoutDashboard },
@@ -35,6 +37,7 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
     children: ReactNode
 }) {
     const detail = route.page === 'fundDetail'
+    const session = useSession((state) => state.session)
     const activeLabel = detail ? '基金详情' : navigation.find((entry) => entry.page === route.page)?.label ?? '资产详情'
     const origin = window.history.state?.originPage
     const backLabel = detail ? (origin === 'position' ? '资产详情' : '基金查询')
@@ -99,6 +102,7 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                     </div>
                     <div className="topbar-actions">
                         <div className="data-status"><span />{source}</div>
+                        {session && <NotificationBell key={session.id} session={session} />}
                         <IconButton
                             variant="outline"
                             aria-label={(refreshing ? '正在刷新' : '刷新') + source}
