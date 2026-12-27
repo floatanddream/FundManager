@@ -9,6 +9,7 @@ import { ErrorNotice } from '@/components/ErrorNotice'
 import { displayedFundName } from '@/lib/format'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { useSession } from '@/stores/session'
+import { UserMenu } from '@/app/UserMenu'
 
 const navigation = [
     { page: 'assets', label: '我的资产', icon: LayoutDashboard },
@@ -38,7 +39,8 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
 }) {
     const detail = route.page === 'fundDetail'
     const session = useSession((state) => state.session)
-    const activeLabel = detail ? '基金详情' : navigation.find((entry) => entry.page === route.page)?.label ?? '资产详情'
+    const activeLabel = route.page === 'settings' ? '账号设置'
+        : detail ? '基金详情' : navigation.find((entry) => entry.page === route.page)?.label ?? '资产详情'
     const origin = window.history.state?.originPage
     const backLabel = detail ? (origin === 'position' ? '资产详情' : '基金查询')
         : (origin === 'fundDetail' ? '基金详情' : '我的资产')
@@ -70,12 +72,14 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                     </nav>
                 </SidebarContent>
                 <SidebarFooter className="sidebar-footer">
-                    <div className="connection-state"><span />账本已连接</div>
-                    <Button variant="ghost" type="button" className="disconnect-button"
-                        disabled={submitting || refreshing} onClick={onDisconnect}>
-                        <LogOut aria-hidden="true" size={17} />
-                        断开连接
-                    </Button>
+                    {session?.mode === 'account' ? <UserMenu /> : <>
+                        <div className="connection-state"><span />账本已连接</div>
+                        <Button variant="ghost" type="button" className="disconnect-button"
+                            disabled={submitting || refreshing} onClick={onDisconnect}>
+                            <LogOut aria-hidden="true" size={17} />
+                            断开连接
+                        </Button>
+                    </>}
                 </SidebarFooter>
             </Sidebar>
 
@@ -95,15 +99,17 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                             <p>{route.page === 'position' && currentPosition
                                 ? `${displayedFundName(currentPosition)} · ${currentPosition.fundCode}`
                                 : detail ? route.fundCode
+                                : route.page === 'settings' ? '管理个人资料、密码和登录设备'
                                 : route.page === 'analysis' ? '按确认净值分析当前持有的基金'
                                 : route.page === 'alerts' ? '管理基金预警条件与行情'
                                 : route.page === 'funds' ? '按类型、行业和概念查找基金' : '记录并核对您的基金投资'}</p>
                         </div>
                     </div>
                     <div className="topbar-actions">
-                        <div className="data-status"><span />{source}</div>
+                        {session?.mode === 'account' && <div className="mobile-user-menu"><UserMenu compact /></div>}
+                        {route.page !== 'settings' && <div className="data-status"><span />{source}</div>}
                         {session && <NotificationBell key={session.id} session={session} />}
-                        <IconButton
+                        {route.page !== 'settings' && <IconButton
                             variant="outline"
                             aria-label={(refreshing ? '正在刷新' : '刷新') + source}
                             aria-busy={refreshing}
@@ -111,7 +117,7 @@ export function AppLayout({ route, currentPosition, refreshing, submitting, erro
                             disabled={refreshing}
                         >
                             <RefreshCw aria-hidden="true" className={refreshing ? 'spin' : ''} />
-                        </IconButton>
+                        </IconButton>}
                     </div>
                 </header>
 

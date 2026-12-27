@@ -129,6 +129,57 @@
     opacity: 0.55;
 }
 
+.user-menu-trigger {
+    display: flex;
+    width: 100%;
+    height: auto;
+    min-height: 48px;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 6px;
+}
+
+.user-menu-avatar {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--primary);
+    font-weight: 650;
+}
+
+.user-menu-identity {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    gap: 2px;
+    text-align: left;
+}
+
+.user-menu-identity strong,
+.user-menu-identity span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-menu-identity span {
+    color: var(--muted-foreground);
+    font-size: 12px;
+}
+
+.mobile-user-menu {
+    display: none;
+}
+
+.user-menu-compact {
+    width: auto;
+    min-height: 36px;
+    padding: 0;
+}
+
 .main-area {
     min-width: 0;
 }
@@ -1116,6 +1167,10 @@
     .brand-lockup,
     .sidebar-footer {
         display: none;
+    }
+
+    .mobile-user-menu {
+        display: block;
     }
 
     .primary-nav {

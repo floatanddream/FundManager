@@ -5,9 +5,11 @@ import { AppLayout } from '@/app/AppLayout'
 import { navigate, useRoute, type Route } from '@/app/routes'
 import type { RecordTrade } from '@/components/TradeForm'
 import { AssetsPage } from '@/pages/AssetsPage'
-import { ConnectLedgerPage } from '@/pages/ConnectLedgerPage'
-import { prepareLedger, useLedger } from '@/queries/ledger'
-import { useSession, type LedgerSession } from '@/stores/session'
+import { AuthGate } from '@/app/AuthGate'
+import { useCurrentUser } from '@/queries/auth'
+import { clearLedger } from '@/queries/client'
+import { useLedger } from '@/queries/ledger'
+import type { LedgerSession } from '@/stores/session'
 import './App.css'
 
 const AssetAnalysisPage = lazy(() => import('@/pages/analysis/AssetAnalysisPage')
@@ -39,24 +41,17 @@ const emptyAssets: AssetSummaryResponse = {
     updatedCount: 0,
 }
 
-/** 先验证账本连接并预载初始数据，再渲染可访问账本的页面。 */
+const SettingsLayout = lazy(() => import('@/pages/settings/SettingsLayout')
+    .then(module => ({ default: module.SettingsLayout })))
+
+/** 身份核对完成前不挂载业务查询，换号时销毁旧表单。 */
 export default function App() {
     const route = useRoute()
-    const session = useSession((state) => state.session)
-    const setSession = useSession((state) => state.setSession)
-    const client = useQueryClient()
-
-    async function connect(token: string) {
-        const next = { id: crypto.randomUUID(), token }
-        await prepareLedger(next, client)
-        if (route.page !== 'funds' && route.page !== 'fundDetail' && route.page !== 'analysis'
-            && route.page !== 'alerts') navigate({ page: 'assets' })
-        setSession(next)
-    }
-
-    return session
-        ? <ConnectedLedger key={session.id} session={session} route={route} />
-        : <ConnectLedgerPage onConnect={connect} />
+    return (
+        <AuthGate route={route}>
+            {session => <ConnectedLedger key={session.id} session={session} route={route} />}
+        </AuthGate>
+    )
 }
 
 function ConnectedLedger({ session, route }: { session: LedgerSession; route: Route }) {
@@ -72,7 +67,7 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
     const [visitedLedger, setVisitedLedger] = useState(route.page === 'ledger')
     if (!visitedLedger && route.page === 'ledger') setVisitedLedger(true)
     const client = useQueryClient()
-    const setSession = useSession((state) => state.setSession)
+    const user = useCurrentUser()
     const { assets, trades, tradeOrders, position, profitHistory, refresh, tradeMutation, orderActions } = useLedger(
         session, route.page === 'position' ? route.fundCode : null,
     )
@@ -90,8 +85,7 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
     }
 
     function disconnect() {
-        client.clear()
-        setSession(null)
+        clearLedger()
         navigate({ page: 'assets' })
     }
 
@@ -102,10 +96,15 @@ function ConnectedLedger({ session, route }: { session: LedgerSession; route: Ro
             refreshing={marketPage ? fetchingFunds > 0 : route.page === 'analysis' ? fetchingAnalysis > 0
                 : route.page === 'alerts' ? fetchingAlerts > 0 || assets.isFetching : refreshing}
             submitting={tradeMutation.isPending || orderActions.orderSubmitting}
-            error={marketPage || route.page === 'analysis' || route.page === 'alerts' ? undefined : error}
+            error={route.page === 'settings' || marketPage || route.page === 'analysis' || route.page === 'alerts' ? undefined : error}
             refreshData={() => void (marketPage ? client.invalidateQueries(fundQueries) : refresh())}
             onDisconnect={disconnect}
         >
+            {route.page === 'settings' && user && (
+                <Suspense fallback={<div className="loading-state" role="status">正在加载账号设置…</div>}>
+                    <SettingsLayout tab={route.tab} user={user} />
+                </Suspense>
+            )}
             {route.page === 'assets'
                 ? <AssetsPage assets={assetData} trades={tradeData} loading={loading} session={session} />
                 : null}
