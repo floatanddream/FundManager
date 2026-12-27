@@ -1,4 +1,5 @@
 import type { AlertHistoryQuery } from '@fundmanager/contracts'
+import { publishAlert } from '../alerts/connections.js'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { authenticateLedger, ledgerNotConfigured } from '../ledger/http.js'
 import { responseSchema, sendFailure, success } from '../response.js'
@@ -112,10 +113,14 @@ async function markAlertRead(request: FastifyRequest<{ Params: { id: string } }>
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId
     if (!store || !userId) return ledgerNotConfigured(reply)
-    if (!store.notifications.markRead(userId, request.params.id, new Date().toISOString())) {
+    const id = request.params.id
+    const status = store.notifications.markRead(userId, id, new Date().toISOString())
+    if (status === 'missing') {
         return sendFailure(reply, 404, 'ALERT_MESSAGE_NOT_FOUND', '当前账本中没有该预警消息')
     }
-    return success({ unreadCount: store.notifications.unreadCount(userId) }, '已将预警消息标记为已读')
+    const unreadCount = store.notifications.unreadCount(userId)
+    if (status === 'updated') publishAlert(store, userId, { type: 'read', data: { id, unreadCount } })
+    return success({ unreadCount }, '已将预警消息标记为已读')
 }
 
 /**
@@ -129,8 +134,10 @@ async function markAllAlertsRead(request: FastifyRequest, reply: FastifyReply) {
     const store = request.server.ledgerStore
     const userId = request.ledgerUserId
     if (!store || !userId) return ledgerNotConfigured(reply)
-    store.notifications.markAllRead(userId, new Date().toISOString())
-    return success({ unreadCount: store.notifications.unreadCount(userId) }, '已将当前账本的预警消息全部标记为已读')
+    const changed = store.notifications.markAllRead(userId, new Date().toISOString())
+    const unreadCount = store.notifications.unreadCount(userId)
+    if (changed) publishAlert(store, userId, { type: 'read', data: { id: null, unreadCount } })
+    return success({ unreadCount }, '已将当前账本的预警消息全部标记为已读')
 }
 
 export default alertHistory

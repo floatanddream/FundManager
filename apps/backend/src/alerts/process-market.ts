@@ -1,11 +1,32 @@
 import { getBeijingDate } from '../funds/trading-calendar.js'
+import type { AlertNotification } from '@fundmanager/contracts'
+import { publishAlert } from './connections.js'
 import { estimateValidSince } from '../ledger/alert-context.js'
 import type { LedgerStore } from '../ledger/store.js'
 import type { IntradayEstimate, Quote, Trade } from '../ledger/types.js'
 import { evaluateAlert } from './evaluate.js'
 import { applyFrequency } from './frequency.js'
 import { createNotification } from './notification.js'
-import type { MarketEvent } from './types.js'
+import type { Evaluation, MarketEvent } from './types.js'
+
+interface RuleDecision {
+    userId: string;    //所属账本(必填)
+
+    ruleId: string;    //本次判断的规则(必填)
+
+    evaluation: Evaluation;    //当前行情的判断结果(必填)
+
+    notification?: AlertNotification;    //仅通过频率判断并入库后提供(非必填)
+}
+
+// 事务失败时不会进入推送阶段，断线的用户可通过站内消息补查。
+function commitMarket<T extends { decisions: RuleDecision[] }>(store: LedgerStore, write: () => T): T {
+    const result = store.marketTransaction(write)
+    for (const { userId, notification } of result.decisions) {
+        if (notification) publishAlert(store, userId, { type: 'notification', data: notification })
+    }
+    return result
+}
 
 // 行情共享，规则和交易按账本隔离。确认净值可能晚发布，不能用净值日零点代替发布时间。
 function processMarket(store: LedgerStore, fundCode: string, event: MarketEvent, now: string) {
@@ -19,11 +40,13 @@ function processMarket(store: LedgerStore, fundCode: string, event: MarketEvent,
             if (!trades.has(userId)) trades.set(userId, store.listTrades(userId, fundCode))
         }
         const evaluation = evaluateAlert(rule, event, trades.get(userId))
+        const decision: RuleDecision = { userId, ruleId: rule.id, evaluation }
         if (applyFrequency(store.alertStates, userId, rule, evaluation, tradeDate, now)) {
             const fundName = store.alerts.fundName(userId, fundCode)
-            store.notifications.insert(userId, createNotification(rule, fundName, event, evaluation, now))
+            decision.notification = createNotification(rule, fundName, event, evaluation, now)
+            store.notifications.insert(userId, decision.notification)
         }
-        return [{ userId, ruleId: rule.id, evaluation }]
+        return [decision]
     })
 }
 
@@ -34,7 +57,7 @@ export function acceptEstimate(store: LedgerStore, estimate: IntradayEstimate, n
     if (!since || tradeDate !== getBeijingDate(now) || estimatedAt < since.toISOString() || estimatedAt > now.toISOString()) {
         return { status: 'stale' as const, decisions: [] }
     }
-    return store.marketTransaction(() => {
+    return commitMarket(store, () => {
         const latest = store.getLastEstimate(fundCode)
         if (latest && latest.estimatedAt >= estimatedAt) {
             const status = latest.estimatedAt === estimatedAt ? 'unchanged' as const : 'stale' as const
@@ -50,7 +73,7 @@ export function acceptEstimate(store: LedgerStore, estimate: IntradayEstimate, n
 /** 只对新增净值日执行持仓判断。旧日期更正可写入行情，但不追发预警。返回行情是否发生变化。 */
 export function acceptConfirmedNav(store: LedgerStore, fundCode: string, quote: Quote, now: Date) {
     if (quote.navDate > getBeijingDate(now)) return { updated: false, decisions: [] }
-    return store.marketTransaction(() => {
+    return commitMarket(store, () => {
         const latest = store.getNavHistory(fundCode, '0001-01-01', 1)[0]
         const updated = store.saveConfirmedNav(fundCode, quote)
         if (!updated || (latest && latest.navDate >= quote.navDate)) return { updated, decisions: [] }

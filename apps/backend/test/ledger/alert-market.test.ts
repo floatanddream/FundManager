@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vitest'
+import * as connections from '../../src/alerts/connections.js'
 import { acceptConfirmedNav, acceptEstimate } from '../../src/alerts/process-market.js'
 import { createSqliteLedgerStore } from '../../src/ledger/sqlite-store.js'
 import { applyMigrations } from '../../src/plugins/database.js'
@@ -73,16 +74,21 @@ test('两账本持仓成本分别计算，只在新净值日判断，重复同�
 })
 
 test('消息写入失败回滚行情与规则，再次同步可同时触发两个档位', () => {
+    const publish = vi.spyOn(connections, 'publishAlert')
+    onTestFinished(() => { publish.mockRestore() })
     const store = setup()
     const first = store.alerts.create('a', { fundCode, condition: 'navBelow', threshold: 1.61 }, context)
     store.alerts.create('a', { fundCode, condition: 'navBelow', threshold: 1.6 }, context)
-    vi.spyOn(store.notifications, 'insert').mockImplementationOnce(() => { throw new Error('写入失败') })
+    const insert = store.notifications.insert
+    vi.spyOn(store.notifications, 'insert').mockImplementationOnce(insert).mockImplementationOnce(() => { throw new Error('写入失败') })
     expect(() => acceptEstimate(store, estimate, now)).toThrow('写入失败')
+    expect(publish).not.toHaveBeenCalled()
     expect(store.getLastEstimate(fundCode)).toBeNull()
     expect(store.alertStates.get('a', first.id)).toBeNull()
     expect(store.alerts.list('a').every((rule) => rule.enabled)).toBe(true)
     acceptEstimate(store, estimate, now)
     expect(store.notifications.unreadCount('a')).toBe(2)
+    expect(publish).toHaveBeenCalledTimes(2)
     expect(store.alerts.list('a').every((rule) => !rule.enabled)).toBe(true)
     store.alerts.remove('a', first.id)
     expect(store.alertStates.get('a', first.id)).toBeNull()

@@ -8,9 +8,9 @@ export interface AlertNotificationStore {
 
     unreadCount(userId: string): number
 
-    markRead(userId: string, id: string, now: string): boolean
+    markRead(userId: string, id: string, now: string): 'updated' | 'unchanged' | 'missing'
 
-    markAllRead(userId: string, now: string): void
+    markAllRead(userId: string, now: string): boolean
 }
 
 type NotificationRow = Omit<AlertNotification, 'snapshot'> & {
@@ -65,15 +65,17 @@ export function createAlertNotificationStore(database: DatabaseSync): AlertNotif
         },
 
         markRead(userId, id, now) {
+            const result = database.prepare(`
+                UPDATE alert_notifications SET read_at = ? WHERE user_id = ? AND id = ? AND read_at IS NULL
+            `).run(now, userId, id)
+            if (result.changes) return 'updated'
             const row = database.prepare('SELECT id FROM alert_notifications WHERE user_id = ? AND id = ?').get(userId, id)
-            if (!row) return false
-            database.prepare('UPDATE alert_notifications SET read_at = ? WHERE user_id = ? AND id = ? AND read_at IS NULL')
-                .run(now, userId, id)
-            return true
+            return row ? 'unchanged' : 'missing'
         },
 
         markAllRead(userId, now) {
-            database.prepare('UPDATE alert_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(now, userId)
+            const sql = 'UPDATE alert_notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL'
+            return database.prepare(sql).run(now, userId).changes > 0
         }
     }
 }
