@@ -44,6 +44,7 @@ python -m venv .venv
 | `GET /v1/funds/{code}/portfolio` | `overseas=1` 停用境内行业匹配 | 最近 12 期资产配置和同期持仓，`retryHoldings`、`retryIndustries` 分别标记持仓与行业重试 | 参数错误 400，资产配置请求失败 502 |
 | `GET /v1/funds/{code}/industries` | — | `{ reportDate, industries: [{ name, weight }] }`，只保留最新报告期；暂无披露时 `reportDate: null` + 空数组 | 上游异常 502 |
 | `GET /v1/funds/{code}/intraday-estimate` | — | `{ estimate: { fundCode, tradeDate, estimatedAt, nav, changePercent } }`，无估值时 `estimate: null` | 上游异常 502 |
+| `POST /v1/funds/intraday-estimates` | JSON `{"fundCodes":["001577","011609"]}`，每批 1 至 50 个代码 | `estimates` 按基金代码返回单只估值或 `null` | 参数错误 400，上游异常 502 |
 | `GET /v1/market/trading-days` | `start`、`end` | `{ dates: ["YYYY-MM-DD"] }` | 请求跨到尚未录入的年份时 **503** |
 | `GET /v1/market/funds` | — | `{ items: [{ fundCode, fundName, fundType, pinyin, pinyinAbbr }] }` | 目录为空或字段无效 422；上游不可用按上方状态码返回 |
 | `GET /v1/market/quotes/open` | — | `{ items: [{ fundCode, navDate, nav, cumulativeNav, dailyChangePercent }] }` | 开放式基金最新有效净值；无有效记录返回 422 |

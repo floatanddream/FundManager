@@ -409,6 +409,22 @@ def intraday_estimate(fund_code: str):
     return jsonify(estimate=estimate)
 
 
+@app.post("/v1/funds/intraday-estimates")
+def intraday_estimates():
+    payload = request.get_json(silent=True)
+    codes = payload.get("fundCodes") if isinstance(payload, dict) else None
+    if not isinstance(codes, list) or not 1 <= len(codes) <= 50 or any(
+        not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code) for code in codes
+    ):
+        return jsonify(message="请提供 1 至 50 个六位基金代码"), 400
+    try:
+        estimates = collect_intraday_batch(list(dict.fromkeys(codes)))
+    except Exception:
+        app.logger.exception("批量获取盘中估值失败")
+        return jsonify(message="盘中估值暂时无法获取"), 502
+    return jsonify(estimates=estimates)
+
+
 def _market_response(collector, *args):
     try:
         return jsonify(collector(*args))
