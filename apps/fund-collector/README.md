@@ -1,8 +1,8 @@
 # fund-collector
 
-> FundManager 的数据采集器：向上游公开接口取确认净值、历史走势、行业配置、盘中估值和交易日历，整理成 Fastify 能直接入库的 JSON。
+> FundManager 的数据采集器：向上游公开接口取确认净值、历史走势、基金目录与行情、指数与 ETF 名单、分红事件、披露持仓与行业配置、盘中估值和交易日历，整理成 Fastify 能直接入库的 JSON。
 
-Python 3.12 + Flask + AKShare。**只读**，不写任何数据库；所有结果由后端二次校验后入库。采集器本身不缓存，缓存与重试策略在后端。
+Python 3.12 + Flask + AKShare，另有 requests、beautifulsoup4 和 lxml 用于直连非 AKShare 覆盖的页面。**只读**，不写任何数据库；所有结果由后端二次校验后入库。采集器本身不缓存，缓存与重试策略在后端。
 
 ## 启动
 
@@ -111,7 +111,7 @@ Fastify 与采集器同在容器网络时，把 `FUND_NAV_COLLECTOR_URL` 配成�
 ## 注意
 
 - 采集器由开发者手动启动，`AGENTS.md` 规定 agent 不得擅自拉起服务实例。
-- 依赖版本在 `requirements.txt` 中固定（`akshare` 1.20.77、`Flask` 3.1.3、`requests` 2.34.2、`waitress` 3.0.2）；AKShare 上游改动频繁，升级依赖后先跑一遍单测再信它。
+- 依赖版本在 `requirements.txt` 中固定（`akshare` 1.20.77、`Flask` 3.1.3、`requests` 2.34.2、`waitress` 3.0.2、`beautifulsoup4` 4.15.0、`lxml` 6.2.1）；AKShare 上游改动频繁，升级依赖后先跑一遍单测再信它。
 
 ### 申万二级持仓穿透
 

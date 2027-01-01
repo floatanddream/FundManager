@@ -49,13 +49,15 @@ pnpm dev
 
 只用记账功能、不需要自动采集净值时，可以跳过第 2 步，不配置 `FUND_NAV_COLLECTOR_URL`。
 
+以上是默认的 `legacy` 令牌模式。要改用账号登录，额外设置 `FUND_AUTH_MODE=account` 后重启后端，页面会换成登录与注册入口，详见[认证模式](docs/monorepo.md#认证模式)。
+
 ## 组成
 
 | 目录 | 内容 | 技术栈 |
 | --- | --- | --- |
 | [`apps/backend`](apps/backend/README.md) | 账本、持仓、收益计算与数据同步的 HTTP 服务 | Fastify 5 · `node:sqlite` |
 | [`apps/web`](apps/web/README.md) | 记账与查询界面 | React 19 · Vite · TanStack Query · ECharts |
-| [`apps/fund-collector`](apps/fund-collector/README.md) | 净值、走势、行业配置、盘中估值与交易日历采集 | Python 3.12 · Flask · AKShare |
+| [`apps/fund-collector`](apps/fund-collector/README.md) | 基金目录与行情、净值与历史走势、披露持仓与行业配置、盘中估值、ETF K 线、指数与交易日历采集 | Python 3.12 · Flask · AKShare |
 | [`packages/contracts`](packages/contracts/README.md) | 前后端共用的响应契约与业务类型 | TypeScript 类型（无构建） |
 | `databases/` | SQLite 建表与迁移 SQL，按序号幂等执行 | — |
 | `docs/` | 需求、开发说明、阶段任务与验收记录 | — |
@@ -68,10 +70,10 @@ pnpm dev
 | --- | --- | --- |
 | [1. 本机记账](docs/unfinished/01-local-ledger.md) | 已完成 | 交易录入、现金分红与红利再投、持仓汇总 |
 | [2. 基金数据接入](docs/unfinished/02-fund-data.md) | 已完成 | 采集器、确认净值同步、交易日历 |
-| [3. 账本与资产页](docs/unfinished/03-ledger-and-assets.md) | 进行中 | 待确认交易、逐笔对账与交易修正、历史收益、个人盈亏走势、基金走势与盘中估值回看；剩行业分布 |
-| [4. 基金查询与详情](docs/unfinished/04-fund-details.md) | 待开始 | 搜索筛选、基金详情、持仓披露、基准对比 |
-| [5. 持仓分析与预警](docs/unfinished/05-analysis-and-alerts.md) | 待开始 | 贡献拆解、重叠持股、跌幅与亏损阈值提醒 |
-| [6. 发布与手机 App](docs/unfinished/06-release-and-mobile.md) | 待开始 | 部署与移动端 |
+| [3. 账本与资产页](docs/unfinished/03-ledger-and-assets.md) | 已完成 | 待确认交易、逐笔对账与交易修正、历史收益、个人盈亏走势、基金走势与盘中估值回看、行业分布；导入导出暂缓 |
+| [4. 基金查询与详情](docs/unfinished/04-fund-details.md) | 4.1–4.5 已结项 | 搜索筛选、基金详情、持仓披露、基准对比、场内 ETF K 线；主源全历史入库与申万分类待复验 |
+| [5. 持仓分析与预警](docs/unfinished/05-analysis-and-alerts.md) | 进行中 | 贡献拆解、重叠持股、跌幅与亏损阈值提醒、站内通知与多设备推送；5.4 目标配置暂缓，5.6.6.6 待交易时段复验 |
+| [6. 发布与手机 App](docs/unfinished/06-release-and-mobile.md) | 进行中 | 账号认证、多设备会话、Web 登录与个人中心；6.1.5 待浏览器验收，6.2 起迁移 PostgreSQL 并部署 |
 
 ## 常用命令
 
@@ -94,6 +96,8 @@ pnpm dev
 | --- | --- |
 | 盘中估值 | 交易日 09:30–11:30、13:00–15:00，每 5 分钟一次 |
 | 确认净值 | 交易日 20:30、22:00、23:30；每天 09:00 补查最近交易日；服务启动时补查 |
+| 基金行情与标签 | 交易日 20:35、22:05、23:35；首轮在服务启动时，失败按 5、15、30、60 分钟退避重试 |
+| 行业配置与持仓披露 | 服务启动、录入或确认交易后，以及每日首次检查 |
 
 ## 目录结构
 
@@ -105,7 +109,7 @@ FundManager/
 │   └── fund-collector/    Flask 采集器：AKShare 与公开接口
 ├── packages/
 │   └── contracts/         共享响应契约与业务类型
-├── databases/             SQLite 迁移 SQL（001–006）
+├── databases/             SQLite 迁移 SQL（001–017）
 └── docs/                  需求、开发说明、阶段任务与验收
 ```
 
@@ -118,7 +122,7 @@ FundManager/
 
 ## 边界与已知限制
 
-- **单用户设计**：一个令牌对应一个账本，没有多用户与权限体系。**不要把 3001 端口暴露到公网**。
+- **认证分两种模式**：默认 `legacy` 用一个固定令牌对应一个账本，没有多用户与权限体系；设 `FUND_AUTH_MODE=account` 后启用账号、多设备会话与按用户隔离的账本，详见[认证模式](docs/monorepo.md#认证模式)。两种模式下都**不要把 3001 端口暴露到公网**。
 - **不碰交易**：不调用任何下单接口，不保存平台凭证；买卖由你在平台操作后回记。
 - **不预测涨跌**：只展示已发生的净值、估值与盈亏。
 - **数据有延迟**：确认净值依赖上游发布时点，盘中估值是上游估算值，与平台显示不完全一致属正常。

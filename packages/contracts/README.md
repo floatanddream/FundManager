@@ -23,14 +23,26 @@ import type { ApiResponse, PositionResponse, ProfitTrendQuery } from '@fundmanag
 
 | 文件 | 内容 |
 | --- | --- |
-| `asset-analysis.ts` | 当前持仓区间分析。仅 `ready` 返回收益率、回撤、区间总盈亏、现金流合计（`AnalysisCashFlow`）和基金贡献明细（`FundContribution`）。覆盖率另取行业接口的 `full` 视图 |
+| `alert-events.ts` | 预警 SSE 事件流：`AlertStreamEvent` |
+| `alert-notifications.ts` | 通知历史：`AlertNotification`、`AlertHistoryQuery/Response`、`AlertUnreadResponse` |
+| `alerts.ts` | 预警规则：`AlertCondition`、`AlertFrequency`、`AlertPauseReason`、`AlertBaseline`、`CreateAlertRuleRequest`、`UpdateAlertRuleRequest`、`AlertRuleResponse`；监测范围 `AlertFundSummary`、`AlertRefreshResponse`、`AlertPositionSummary`、`DeleteAlertRuleResponse` |
 | `api.ts` | 统一响应信封：`ApiResponse<T>`、`ApiSuccess<T>`、`ApiErrorResponse`（`code` / `errorCode` / `data` / `msg`） |
+| `asset-analysis.ts` | 当前持仓区间分析。仅 `ready` 返回收益率、回撤、区间总盈亏、现金流合计（`AnalysisCashFlow`）和基金贡献明细（`FundContribution`）；`AssetAnalysisIssue` 说明未就绪的原因。覆盖率另取行业接口的 `full` 视图 |
+| `asset-overlap.ts` | 重叠持股：`OverlapView`、`OverlapFund`、`OverlapStock`、`OverlapContribution`、`UnmatchedReason`、`AssetOverlapQuery/Response` |
+| `auth.ts` | 账号与会话：`AuthMode`（`legacy` / `account`）、`AuthUser`、`AuthDevice`、`AuthSession`、`AuthConfig`、`AuthErrorCode`，以及注册、登录、改资料、改密码、撤销设备的请求与响应 |
+| `dca.ts` | 定投模拟：`DcaFrequency`、`FundDcaRequest/Point/Response` |
+| `fund-analysis.ts` | 基准对比与回撤：`FundIndex`、`FundIndicesResponse`、`FundComparisonQuery/Response`、`ComparisonPoint`、`DrawdownPoint`、`DrawdownSummary`、`FundDrawdownResponse` |
+| `fund-detail.ts` | 基金详情：`FundProfileDetails`、`FundProfileStatus`、`FundDetailResponse`、`ReturnPeriod`、`FundReturnsResponse` |
+| `fund-disclosure.ts` | 披露汇总：`AllocationSummary`、`IndustrySummary`、`TopHoldingsSummary`、`FundDisclosureResponse` |
+| `fund-history.ts` | 历史净值与 ETF 日线：`FundNavHistoryQuery/Response`、`FundKlinesQuery/Response`、`EtfMarket`、`BarSource`、`HistoryStatus`、`Dividend`、`Split`、`PublicEvents`、`FundEventsResponse` |
+| `fund-portfolio.ts` | 披露持仓：`PortfolioAllocation`、`PortfolioStock`、`StockReport`、`FundPortfolioResponse` |
+| `funds.ts` | 基金名称与全市场目录：`FundNameResponse`、`FundListQuery`、`FundListItem`、`FundListResponse`、`FundFilterTag`、`FundFiltersResponse` |
+| `industries.ts` | 行业分布与资产配置：`IndustryView`（`full` / `compact`）、`IndustryReport`、`FundIndustriesResponse`（单只基金）、`AssetIndustriesResponse`（组合折算与覆盖率）、`AllocationResponse` |
+| `index.ts` | 统一出口，转发其余 19 个类型文件 |
 | `ledger.ts` | 交易与持仓：`CreateTradeRequest` 四类联合（申购/赎回、现金分红、红利再投）、`TradeResponse`、`TradeListItem`、`EditTradeRequest`、`TradeVersionRequest`、`AssetSummaryResponse`、`PositionResponse`、`PositionDetailResponse`、`ReconciliationRow`、`TradeRevision`、`ProfitHistoryQuery/Row/Response` |
 | `profit-trend.ts` | 走势查询：`TrendPeriod`（today/1w/1m/3m/1y/all/custom）、`TrendInterval`（day/week/month/year）、`ProfitTrendQuery/Point/Response`；基金公开走势 `FundPeriod`、`FundPerformanceQuery/Response`、`FundNavPoint`；盘中回看 `IntradayHistoryPoint/Response` |
+| `trade-markers.ts` | 买卖标记：`TradeMarker`、`TradeMarkersResponse`，供走势图打点 |
 | `trade-orders.ts` | 待确认交易：`CreateTradeOrderRequest`、`ConfirmTradeOrderRequest`、`TradeOrderResponse` |
-| `funds.ts` | `FundNameResponse` |
-| `industries.ts` | 行业分布：`IndustryReport`、`FundIndustriesResponse`（单只基金）、`AssetIndustriesResponse`（组合折算与覆盖率） |
-| `index.ts` | 统一出口，目前只做 `export type` 转发 |
 
 ## 单位与格式约定
 
